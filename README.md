@@ -1,0 +1,258 @@
+# 循图 CourseMap
+
+从一份岗位描述出发，找出要补的知识点，核对课件原页，再用模拟面试和换题复测检验理解。基于 Python、PySide6 和 SQLite，默认离线运行，无需模型或密钥。
+
+![循图学习工作台](evidence/screens/10_dashboard.png)
+
+- **岗位分析**：区分必需项、加分项和推断，保留原文与个人复核记录。
+- **课程检索**：内置 Python、SQL、HTTP、机器学习和数据分析五门课，问答可追溯到原页，选配 GTE 向量检索。
+- **备考教练**：根据可用时间安排练习。可选本机或云端模型，Agent 只能选择预先定义的工具，判定与进度由本地程序管理。
+- **模拟面试**：支持自动保存、追问修正、错因复盘和跨日迁移复测。题目为自编练习，公开面经仅用作参考。
+
+[登录](evidence/screens/01_login.png) · [岗位分析](evidence/screens/02_job.png) · [今日计划](evidence/screens/11_plan.png) · [情境面试](evidence/screens/12_practice.png) · [复盘](evidence/screens/13_review.png) · [来源库](evidence/screens/15_sources.png)
+
+## 1. 快速开始
+
+使用 Python 3.12。在 macOS 终端中运行：
+
+```bash
+git clone https://github.com/wudilyy999/CourseMap.git
+cd CourseMap
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-lock.txt
+python main.py --check
+python main.py --check-gui
+python main.py --demo
+```
+
+默认离线时，`--check` 检查课件、岗位分析、检索、面试和复习，还会实际做一次跨课检索、SQL 反例及存档；`--check-gui` 会打开 Qt 登录窗口与备考工作台。两项都用临时库，显示「通过」后退出。新开终端时回到项目目录，执行 `source .venv/bin/activate` 后再启动，无需重装。
+
+| 想做什么 | 如何启动 | 账号与数据 |
+| --- | --- | --- |
+| 试用 | `python main.py --demo` | 预填 `student` / `Demo12345!`，也可用 `admin` / `Admin12345!`。使用真实本地引擎，退出程序即清空临时库。 |
+| 长期学习 | `python main.py` 或双击 App | 新库无预置账号。点「立即注册」→「创建账号」→「登录」。下次用同一账号继续。 |
+
+账号用 3～24 位英文字母、数字或下划线，不区分大小写；密码 8～128 个字符。`--demo` 即使指定 `--db` 也不会写入正式库，但手动导出和备份的文件会保留。`--showcase` 使用模拟数据，只用于界面测试。
+
+**源码和自行构建的 Mac App 默认不共用账号、记录和配置。** 如需打包，请参见第 7 节。在仓库根目录执行 `dist/CourseMap.app/Contents/MacOS/CourseMap --demo` 可启动打包后的演示模式。
+
+## 2. 跟着做一次：从岗位到复习
+
+**从[学习工作台](evidence/screens/10_dashboard.png)开始。** 没有目标岗位时，可选数据分析、Python 后端或机器学习示例。点击示例只会填入岗位信息，修改后点「开始分析」才会建立目标。已有目标时，工作台优先提示继续未完成的情境面试、到期复测或查看今日计划。点击左下角账号旁的退出图标可切换账号。
+
+### 三分钟演示：为什么会算出错误的支付人数？
+
+1. 用没有目标岗位的演示账号打开「备考教练」→「试用数据分析样例」。在[今日计划](evidence/screens/11_plan.png)设置 **3 天、每天 30 分钟**，点「更新计划」。点「教练选题」观察工具路径。模型可能选其他场景；要复演下面的例子，请在「情境面试」手选 **新客支付转化：分母、去重与时间窗**、第一档难度、单题练习，点「出题」。
+2. 故意答错：`用 LEFT JOIN 保留全部用户，在 WHERE 里筛已支付订单，COUNT(订单号) 就是付费人数。` 点「提交回答」。打开「复盘与复测」，找出两个问题：非支付用户是否还在？一个人付了两笔会不会被算成两人？核对固定数据中渠道 A 为 **1/3**，渠道 B 为 **0/1**。实验运行的是内置查询，不会执行输入文本。
+3. 点「回答追问」，试答：`以所有注册用户为分母，LEFT JOIN 时在 ON 中筛选支付成功，用 COUNT(DISTINCT o.user_id) 统计去重付费用户数，按注册起7天左闭右开。` 回看原答和修改后的判断；有争议可「记录复核意见」，不会改写初判。
+4. 在**正式模式**保存进度，次日进入同一账号和岗位，选复盘记录点「到期复测」。换一个情境独立作答，通过后按 3 天、7 天巩固。提前练不算迁移；已看后退出也不算独立通过。同账号其他岗位已用或正在作答的同一变式不再当作新题。删除档案会失去相关记录，本功能不是防作弊考试。演示模式退出即清空；现场可展示[模拟跨日截图](evidence/screens/14_transfer.png)，无需修改系统时间。
+
+**试试其他入口**：选择多题模拟，最后一题提交后集中讲评。输入一段回答并等待保存提示，可关窗后继续。用「今日计划」→「岗位管理」下的「切换岗位」「对比岗位」比较两个已建目标，或临时跳过今天的任务。没有足够证据时仅提供手动选题，未覆盖的岗位不会替换当前目标。「查课件 / 项目」可跨课程问 `LEFT JOIN 为什么能保留没有订单的用户？`，或让教练追问一个本人真实做过的项目。
+
+「来源库」可检索 36 份招聘摘要、74 篇面试自述、40 份技术依据，点击外链才需要浏览器联网。页面可能更新、失效或要求登录；均为核查时的摘要，不保证岗位在招。题卡为自编练习，同岗标签只是阅读线索。详见[招聘核查](evidence/job_review.md)、[面经与产品对照](evidence/source_review.md)、[二次抽检](evidence/interview_audit.md)。
+
+### 分析岗位并核对课件
+
+在「岗位分析」中，标题填 `机器学习实习生`，岗位描述粘贴：
+
+```text
+岗位职责：训练分类模型，分析验证集上的误差。
+任职要求：熟悉支持向量机 SVM 和交叉验证。
+加分项：掌握 Python 和 Pandas。
+```
+
+1. **核对岗位**：点「开始分析」。SVM 应为「必需」，Python 为「加分项」。「仅提及」或「模型推测」不代表硬性要求。
+2. **人工复核**：若判断与原文不符，点「复核优先级」，选知识点和级别，写明理由后点「保存复核」。只调整个人学习顺序，保留原文、初判和复核记录。
+3. **看原件**：「前往学习」→「知识点」选「支持向量机 SVM」→「检索资料」。在「检索资料」点「核对原页」，预览 `ml.pdf` 第 1 页。HTTP 课件用「打开原始幻灯片」，在系统查看器按页码查找。只有与随包原件一致的页面才有链接。
+4. **连续提问**：点「生成讲义」，再到「课件问答」输入 `什么是支持向量？`，点「发送提问」，接着问 `能举个例子吗？`。对照回答中的文件名和页码核实内容。
+
+讲义和问答按岗位、知识点分别保存，「标记已完成」针对整门课程。「历史记录」→「查看」可回看课程快照、问答和面试报告。
+
+### 对比两次面试回答
+
+回到「岗位分析」，改填 `数据库实习生` 和 `使用 SQL 管理用户学习数据。`，重新分析。点「面试练习」，选「基础」、1 题，点「开始面试练习」。题目要求只取当前用户最近 10 条学习记录。
+
+- 第一次答 `不会`，点「提交并查看反馈」。查看缺失要点和改进建议，选「SQL 查询与记录归属」→「复习知识点」。
+- 点「返回面试评价」→「再练一次」，仍选 1 题，提交下面的回答：
+
+> 从当前登录会话读取用户 ID，以 `SELECT * FROM learning WHERE user_id = ? ORDER BY created_at DESC LIMIT 10` 做参数化查询，用该 ID 绑定查询参数，不接受客户端传入其他用户 ID。
+
+在「面试评价」和「逐题回顾」对比两次回答：示例分别命中 0/5 和 5/5 个要点。评分看要点覆盖，不执行 SQL。选 2～3 题可体验追问，追问也占一题。换岗位后可查旧报告，但不能从旧岗位跳回复习。
+
+## 3. 账号、权限与课件导入
+
+同一数据库内，已发布课程共享，岗位、学习和面试记录按账号隔离。管理员在学习界面也只看自己的记录。「用户设置」可改昵称、字号和密码。
+
+需要管理课程或备份整库时，在可信的本机终端创建**首个管理员**，按提示输入两次新密码（输入时不显示字符）：
+
+```bash
+python main.py admin-init --username admin
+```
+
+每个库只能初始化一次。`admin` 被占用时请换名。管理员登录后进入「管理中心」，可在「用户管理」调整角色或停用账号（至少保留一名有效管理员），在「课程资料管理」增改、发布或下架课程。
+
+**导入课件前先备份**。另建 `~/课件导入`，按需建立 `python`、`sql`、`http`、`ml`、`data` 子目录。将有可提取文字的 PDF 或 PPTX 直接放进去，例如 `~/课件导入/sql/补充.pdf`。不要替换内置文件。
+
+```bash
+python main.py --import-courses "$HOME/课件导入" --admin admin
+```
+
+仅限正式本机模式。输入管理员密码，确认有权分享后输入 `y`。整批解析成功后追加正文和来源页码，保留课程标题和发布状态。**原件请另存**。空白页或纯图片页会跳过，不做文字识别；同名冲突请给新文件改名。
+
+管理员在「管理中心」的课程资料管理中可校验格式、检查版本差异，撤回课程或从历史回滚。回滚会形成新版本。撤回后不再参与新检索，历史答卷和已有讲义保留原快照。旧窗口编辑冲突时应先刷新，不要直接覆盖。
+
+## 4. 可选：教练 API、检索与课程生成
+
+### 让 Agent 调用工具
+
+- **默认离线**按固定先后顺序执行工具，不冒充模型。若按下文启用 `local-api` 或 `ollama`，备考教练会使用对应本机模型；也能从「教练设置」切换回离线策略。
+- **云端选配**：进入「备考教练」→「教练设置」，选 OpenAI、DeepSeek 或阿里云百炼；核对界面上的服务地址，填写已开通的模型 ID 和自己的密钥，确认数据范围与可能的费用。也可从受信任的启动环境传入 `COURSEMAP_API_BASE`（HTTPS 根地址，例如 `https://api.openai.com/v1`）、`COURSEMAP_API_MODEL`、`COURSEMAP_API_KEY` 三项，再在窗口选「环境变量」并确认。不要把密钥写进代码、配置、终端历史或 Git 仓库。兼容端点必须支持 `/chat/completions` 和 JSON 对象输出。上游可用模型以服务商为准。
+- **检查是否真的调用成功**：点「教练选题」或提交回答，核对返回的模式、工具名、动作编号。单次任务最多两次工具选择和一次最终选择；输出不在候选中、超时或断连都会标明回退。取消后不采纳结果，不能撤销已经发出的请求或计费。测试过真实本机 Qwen；云端协议和错误路径用替身验证，尚无真实云调用记录。
+- **发送范围**：候选题与标签、预设追问、任务预算、局部判定与统计、公开摘要、随包引文或固定实验数据。账号、JD 原文、个人回答、问题、项目原文、导入材料不会交给云端模型；密钥只用于当前会话认证，不写入应用配置或数据库。模型不能修改存档、改分、选择路径、运行任意 SQL 或执行代码。公开来源在制作期整理，不会在备考时自动抓取网站。
+
+### RAG 是怎样找原页的？
+
+PDF / PPTX 按物理页取文字，带出处存入已发布课程。选知识点时先看正文是否相关；自由问答检索全库，做口语改写、技术别名和中英文词法匹配，缺少细节时给部分依据或拒答。默认最多 3 页。课程学习从命中页抽句并保留最近四轮上下文；教练的跨课问答使用本轮问题、仅从能核对引文的候选中选一页。两者都不是让模型凭记忆写一个页码。岗位分析用的 SVM 是独立分类器。
+
+向量模式另需 [Alibaba-NLP/gte-multilingual-base 对应版本](https://huggingface.co/Alibaba-NLP/gte-multilingual-base/tree/9bbca17d9273fd0d03d5725c7a4b0f6b45142062) 的 `tokenizer.json`、`model.safetensors`，约 628 MB，**仓库不含权重**。从可信来源取得并遵守许可。启动时核对[固定文件摘要](xuntu/engine/semantic.py)，不执行模型仓库代码。源码方式：
+
+```bash
+python -m pip install tokenizers==0.22.2 safetensors==0.7.0
+export XUNTU_GTE_DIR="/实际路径/模型目录"
+python main.py --check    # 须看到“GTE 向量融合”，否则仍是离线词法增强
+python main.py --demo
+unset XUNTU_GTE_DIR
+```
+
+自行构建 Mac App 时，如需向量检索，请在打包前安装两个读取库。向量只用于检索，不等于启用了模型 API。默认词法更轻；在本批口语题上融合提高了召回，但也多误推一条负例，详见[检索评测记录](evidence/rag_v2.json)。
+
+### 用本机模型补充课程讲义和问答
+
+「课程学习」的补充生成只连接本机 `127.0.0.1`。所选服务会收到主题、问题和从至多三份检索结果中摘取的最多六句原文，不参与岗位判断或面试评分。以下任选一种，检查通过后再保存。
+
+**Ollama**：安装并启动 Ollama（端口 `11434`）。首次下载模型需要联网，循图不会自动下载。确认 `ollama list` 中的名称与 `--model` 一致。
+
+```bash
+ollama pull qwen2.5:1.5b
+ollama list
+python main.py --provider ollama --model qwen2.5:1.5b --check
+python main.py --provider ollama --model qwen2.5:1.5b --top-k 3 --save-config
+```
+
+**local-api**：先启动本机端口 `8080` 上无需密钥的 OpenAI 兼容服务。须支持 `GET /v1/models` 和 `POST /v1/chat/completions`（非流式、支持带 schema 的 JSON 对象模式）。把两处 `my-model` 换成模型列表里的实际 `id`。
+
+```bash
+python main.py --provider local-api --model my-model --check
+python main.py --provider local-api --model my-model --save-config
+```
+
+- `--check` 检查本机模型列表并实调教练的 JSON 动作协议，不测试整篇讲义生成。`--save-config` 保存后退出，重启并提问验证。`--top-k` 是检索资料上限（1～5，默认 3）。
+- 生成失败、引文不符、词项重合不足或只重复原句时保留离线结果。词语相近也可能解释错误，须核对原件。临时离线用 `python main.py --provider offline`，长期切回再加 `--save-config`。
+
+### 重放本次实际使用的本机小模型（非必装）
+
+仓库不含模型权重或服务端。使用 Apple Silicon Mac 复现时，可自行阅读项目许可并从下列来源取得相同文件，校验 `shasum -a 256 文件名`。仅运行可信来源的程序。
+
+|资源|放入同一目录后的路径|本次文件 SHA-256|
+|---|---|---|
+|[llama.cpp b13642](https://github.com/ggml-org/llama.cpp/releases/download/b13642/llama-b13642-bin-macos-arm64.tar.gz) 的 Mac arm64 压缩包|解压后保留 `llama-b13642/`、动态库和 LICENSE|`cd5db71ee7df422755713c3d94a3efd8d4bc4c4f58b8ec16f9dc8df11273ebcc`（压缩包）|
+|[Ollama 官方库 Qwen2.5 0.5B 权重](https://registry.ollama.ai/v2/library/qwen2.5/blobs/sha256:c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515) · [许可](https://registry.ollama.ai/v2/library/qwen2.5/blobs/sha256:832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e)|`q05.gguf`，保留许可|`c5396e06af294bd101b30dce59131a76d2b773e76950acc870eda801d3ab0515`|
+
+在源码目录运行下列命令。把 `ASSETS` 换成实际目录。启动器会核对权重摘要；若本机已有服务占用端口，会提示并退出，不替换原服务。
+
+```bash
+ASSETS="$HOME/.local-model"
+python tools/local_demo.py "$ASSETS" --check-gui
+python tools/local_demo.py "$ASSETS"
+```
+
+演示窗口保持打开时，用另一个已激活虚拟环境的终端，在同一源码目录运行 `python tools/model_check.py`。它会在临时库生成讲义、提出三个课内问题和一个无关问题，结果在 `artifacts/local-model.json`。本次[原始记录](evidence/model_final.json)为 2 条模型补充、2 次保留离线回答、1 次无依据拒答；不保证每次生成一致。即使引文可核对，模型的解释也可能有误。
+
+## 5. 数据位置、备份与恢复
+
+| 启动方式 | 正式数据库 | 配置文件 |
+| --- | --- | --- |
+| 源码（相对项目目录） | `data/xuntu.sqlite3` | `config.json` |
+| Mac App | `~/Library/Application Support/CourseMap/xuntu.sqlite3` | `~/Library/Application Support/CourseMap/config.json` |
+
+在访达按 `⌘⇧G` 可粘贴目录路径。默认配置文件不存在时使用内置设置。用 `--config` 指定其他 JSON 时，相对资源路径从该文件所在目录算起。
+
+自选数据库时，启动、初始化、导入和维护须指定同一 `--db` 路径。`admin-init` 或 `maintain` 写在 `--db` 前，例如 `python main.py admin-init --db "$HOME/学习.sqlite3" --username admin`。
+
+- **个人导出**：「用户设置」→「导出学习记录」。Markdown 文件含本人的岗位、复核、讲义、问答、面试和已提交的教练复盘记录，不含待答题或草稿，便于阅读，不能用来恢复数据库。
+- **整库备份**：管理员在「管理中心」→「数据库备份」→「备份数据库」。包含所有账号、课程版本、已撤回正文、草稿和记录，不含配置文件和课件原件。账号隔离不等于文件加密，请妥善保管数据库、导出和备份。
+
+也可在终端执行。将 `learner`、`admin` 换成实际账号，按提示输入密码。两种操作都要使用新文件名，不覆盖已有文件。
+
+```bash
+python main.py maintain --username learner export "$HOME/我的学习.md"
+python main.py maintain --username admin backup "$HOME/循图备份.sqlite3"
+```
+
+**恢复会把所有账号和数据一起回退。** 先退出所有循图窗口，确认备份来自可信的同版本程序，是独立的 SQLite 文件而非链接。用当前库的管理员身份执行：
+
+```bash
+python main.py maintain --username admin restore "$HOME/循图备份.sqlite3" --confirm
+```
+
+程序校验备份后，先在当前库旁保存 `*.before-restore-*.sqlite3` 回退副本，再恢复数据。成功后用**备份中的账号和密码**重新登录。
+
+## 6. 常见问题
+
+| 现象 | 先这样处理 |
+| --- | --- |
+| 找不到模块、窗口打不开 | 源码版确认已激活 `.venv` 并按锁文件安装。用终端运行 `--check` 和 `--check-gui` 看报错；正式运行日志 `coursemap.log` 在数据库旁。 |
+| 缺课件、无法读取 | 保留完整项目或 App。检查 `resources/train.json` 和 `resources/courses/` 五门课，排除损坏、加密或无文字的文件。 |
+| 模型未就绪、配置出错 | 核对服务端口和模型名，或先用 `--provider offline`。若 JSON 损坏，`python main.py --reset-config` 恢复默认配置并退出，不删除数据库。 |
+| 找不到记录、无法登录 | 检查是否用了 `--demo`、不同启动方式、账号或 `--db`。库损坏时保留原文件，另选新 `--db` 运行 `admin-init`，再对新库执行恢复并用同一路径启动。 |
+| 未匹配知识点或回答缺乏依据 | 在岗位描述中补充具体技术，重新分析。提问时选对应知识点，用课件中的术语。 |
+| 面试意外中断或评价未生成 | 当前岗位下，点「历史记录」→「查看」，按状态选「继续本场面试」或「重新生成评价」。 |
+
+## 7. 测试、重放与构建
+
+在项目目录激活虚拟环境后运行。下列命令依次执行回归测试、综合评测、课件问答、新样例测试、分类指标汇总、独立 SQL 核对和 Qt 界面操作：
+
+```bash
+QT_QPA_PLATFORM=offscreen python -m pytest -q
+python tools/evaluate.py
+python tools/qa_check.py
+python tools/blind_check.py artifacts/transfer.json
+python tools/classification_metrics.py artifacts
+python tools/verify_lesson.py
+python tools/desktop_check.py
+python ui_review.py --offscreen
+# V2：不加 --write，不会覆盖随包实验记录
+python tools/content_check.py
+python tools/planning_eval.py
+python tools/cases_eval.py
+python tools/rag_eval.py
+python tools/coach_check.py artifacts/coach
+# 可选：已运行本机 Qwen2.5 0.5B 或已安装并指定上述向量权重时分别运行
+# python tools/coach_check.py artifacts/coach-api --local-api
+# python tools/rag_eval.py --gte "$XUNTU_GTE_DIR"
+```
+
+到 `artifacts/` 查看 `evaluation.json`、`qa.json`、`transfer.json` 和 `desktop/` 实际操作截图。`visual_refresh/` 是模拟数据下的布局检查。能定位引文不代表回答完全正确，自动截图也不能代替人工复核。
+
+### 收集独立意见（离线，不是系统自动打分）
+
+```bash
+python tools/peer_review.py --make ../独立评阅
+# 收回对应的最终 JSON 后运行；也可只输入 A+B 或只输入 C
+python tools/peer_review.py --compare A.json B.json C.json
+```
+
+输出目录须不存在。分别把 A、B 两个自包含网页交给两位互不讨论、没看过答案的评阅者，C 给核对引文的非出题者，不附系统结果。浏览器打开，按提示勾选，暂存或下载最终 JSON。A/B 打乱相同的 60 份非迁移自编回答，C 从默认检索实际有引文的回答中优先抽取口语和负例，共 30 条，附原页文字。核对分歧编号时记录原因，勿只汇报共识子集。程序检查完整性和版本，不能证明评阅人身份与独立性。
+
+### 构建 Mac 应用
+
+在 Apple Silicon Mac 上构建 App 需另装 PyInstaller；如需兼容 GTE，先装第 4 节的两个可选库：
+
+```bash
+python -m pip install pyinstaller==6.22.3
+python tools/build_macos.py
+dist/CourseMap.app/Contents/MacOS/CourseMap --check-gui
+```
+
+生成的 `dist/CourseMap.app` 含五门内置课件，不含工作数据库。双击即可启动。这是 Apple Silicon 本机临时签名版，未经 Apple 公证。若系统阻止运行，请使用源码方式或在可信设备自行构建。

@@ -1,0 +1,532 @@
+{
+  "scope": "自动构造的口语迁移探针，不是人类评测；问题与手标期望在运行前固定，未用于调参。保留失败，不代表真实用户总体表现。",
+  "protocol": {
+    "retrieval": "全目录自由检索，不传知识点提示。首条文件名和物理页码同时正确才计命中，另报前三命中数。",
+    "knowledge_point_ids": [],
+    "top_k": 3,
+    "svm_raw": "TopicClassifier.infer 原始最高类别，无拒识能力。",
+    "svm_gated": "TopicClassifier.predict，沿用现有支持度和分类间隔门槛。",
+    "unrelated": "期望为空；检索无结果或分类器返回 null 才算正确拒识。"
+  },
+  "metrics": {
+    "in_scope": 16,
+    "unrelated": 4,
+    "retrieval": {
+      "in_scope_correct": 10,
+      "in_scope_wrong": 0,
+      "in_scope_rejected": 6,
+      "in_scope_accuracy": 0.625,
+      "unrelated_rejected": 4,
+      "unrelated_false_accepts": 0,
+      "top3_hits": 10
+    },
+    "svm_raw": {
+      "in_scope_correct": 5,
+      "in_scope_wrong": 11,
+      "in_scope_rejected": 0,
+      "in_scope_accuracy": 0.3125,
+      "unrelated_rejected": 0,
+      "unrelated_false_accepts": 4
+    },
+    "svm_gated": {
+      "in_scope_correct": 0,
+      "in_scope_wrong": 0,
+      "in_scope_rejected": 16,
+      "in_scope_accuracy": 0.0,
+      "unrelated_rejected": 4,
+      "unrelated_false_accepts": 0
+    }
+  },
+  "cases": [
+    {
+      "input": "我得记下每个球员进了几个球，名字当键、进球数当值，用字典合适吗？",
+      "expected": {
+        "topic": "python.collections",
+        "file_name": "python.pdf",
+        "page_number": 1
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "python",
+            "file_name": "python.pdf",
+            "page_number": 1,
+            "similarity": 0.34720216241327667
+          }
+        ],
+        "svm_raw": "data.visualization",
+        "svm_gated": null,
+        "support": 0.17193756867819263,
+        "margin": 0.019316748018140206
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "年龄那栏有人填了个“保密”，转 int 就崩了，except 里该怎么接住？",
+      "expected": {
+        "topic": "python.exceptions",
+        "file_name": "python.pdf",
+        "page_number": 2
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "python",
+            "file_name": "python.pdf",
+            "page_number": 2,
+            "similarity": 0.3716469287919166
+          }
+        ],
+        "svm_raw": "sql.ownership",
+        "svm_gated": null,
+        "support": 0.12146484344261772,
+        "margin": 0.022626429459377206
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "日志十几个 G，能让生成器每次只吐一行，别一下全塞内存吗？",
+      "expected": {
+        "topic": "python.functions",
+        "file_name": "python.pdf",
+        "page_number": 3
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "python",
+            "file_name": "python.pdf",
+            "page_number": 3,
+            "similarity": 0.3721776190851921
+          }
+        ],
+        "svm_raw": "python.functions",
+        "svm_gated": null,
+        "support": 0.1436084587837289,
+        "margin": 0.09894383865663259
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": true,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "我就把网址末尾的订单号改了一位，咋连别人的订单也看到了？",
+      "expected": {
+        "topic": "sql.ownership",
+        "file_name": "sql.pdf",
+        "page_number": 1
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "sql.join",
+        "svm_gated": null,
+        "support": 0.1706415012113342,
+        "margin": 0.5809541921904579
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": false,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "我想按班统计报名人数，没人报名的班也要列个零，得用哪种 JOIN？",
+      "expected": {
+        "topic": "sql.join",
+        "file_name": "sql.pdf",
+        "page_number": 2
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "sql",
+            "file_name": "sql.pdf",
+            "page_number": 2,
+            "similarity": 0.36591563926107556
+          }
+        ],
+        "svm_raw": "sql.join",
+        "svm_gated": null,
+        "support": 0.09746738051081089,
+        "margin": 0.11052107969754987
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": true,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "给手机号建完索引还在扫整张表，是我查的姿势不对吗？",
+      "expected": {
+        "topic": "sql.index",
+        "file_name": "sql.pdf",
+        "page_number": 3
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "sql",
+            "file_name": "sql.pdf",
+            "page_number": 3,
+            "similarity": 0.3213266258460969
+          }
+        ],
+        "svm_raw": "sql.index",
+        "svm_gated": null,
+        "support": 0.1944726046570477,
+        "margin": 0.3013760257008
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": true,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "钱已经扣了，发券却失败了，有没有办法让这两步要成一起成，要撤一起撤？",
+      "expected": {
+        "topic": "sql.transaction",
+        "file_name": "sql.pdf",
+        "page_number": 4
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "python.exceptions",
+        "svm_gated": null,
+        "support": 0.15373500848779392,
+        "margin": 0.022915630165966316
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": false,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "一个供应商换个电话，几百行采购单都得改，这张表该不该拆开呀？",
+      "expected": {
+        "topic": "sql.normalization",
+        "file_name": "sql.pdf",
+        "page_number": 5
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": false,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "我把头像换成同一张照片，连发两遍 PUT 和连发两遍 POST 有啥不一样？",
+      "expected": {
+        "topic": "http.rest",
+        "file_name": "http.pptx",
+        "page_number": 1
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.evaluation",
+        "svm_gated": null,
+        "support": 0.16300595194965728,
+        "margin": 0.12053587587737635
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": false,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "查快递的接口老超时，我想再试两回，又不想让窗口卡住，咋办？",
+      "expected": {
+        "topic": "http.async",
+        "file_name": "http.pptx",
+        "page_number": 2
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "http",
+            "file_name": "http.pptx",
+            "page_number": 2,
+            "similarity": 0.34046188056433807
+          }
+        ],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "SVM 画那条线的时候，离线老远的点也算数吗？",
+      "expected": {
+        "topic": "ml.svm",
+        "file_name": "ml.pdf",
+        "page_number": 1
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "ml",
+            "file_name": "ml.pdf",
+            "page_number": 1,
+            "similarity": 0.3455858739931258
+          }
+        ],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.11364370905773885,
+        "margin": 0.18251545550798542
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": true,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "十条垃圾短信拦下八条，还错拦了两条正常的，这个召回率咋算？",
+      "expected": {
+        "topic": "ml.evaluation",
+        "file_name": "ml.pdf",
+        "page_number": 2
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "ml",
+            "file_name": "ml.pdf",
+            "page_number": 2,
+            "similarity": 0.3655258770640501
+          }
+        ],
+        "svm_raw": "sql.ownership",
+        "svm_gated": null,
+        "support": 0.17666117823193042,
+        "margin": 0.26703712938445134
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "练习题几乎全对，一换成新样本就不行了，这算把答案背下来了吗？",
+      "expected": {
+        "topic": "ml.overfit",
+        "file_name": "ml.pdf",
+        "page_number": 3
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.1884237164953424,
+        "margin": 0.5260301219668828
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": false,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "我拿面积估房租，跑梯度下降时误差反倒越跑越大，是步子迈大了？",
+      "expected": {
+        "topic": "ml.regression",
+        "file_name": "ml.pdf",
+        "page_number": 4
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "ml",
+            "file_name": "ml.pdf",
+            "page_number": 4,
+            "similarity": 0.4246430531670406
+          }
+        ],
+        "svm_raw": "ml.regression",
+        "svm_gated": null,
+        "support": 0.20480463810089009,
+        "margin": 0.315274085715316
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": true,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "同一台传感器同一分钟传了两遍，Pandas 里能只留后到的那条吗？",
+      "expected": {
+        "topic": "data.cleaning",
+        "file_name": "data.pdf",
+        "page_number": 1
+      },
+      "actual": {
+        "retrieval": [
+          {
+            "course_id": "data",
+            "file_name": "data.pdf",
+            "page_number": 1,
+            "similarity": 0.285874760564502
+          }
+        ],
+        "svm_raw": "sql.normalization",
+        "svm_gated": null,
+        "support": 0.13423537189485785,
+        "margin": 0.029827297755357307
+      },
+      "expected_page_rank": 1,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "我得给老板看这半年每周的客流起伏，用柱子还是画条线更直观？",
+      "expected": {
+        "topic": "data.visualization",
+        "file_name": "data.pdf",
+        "page_number": 2
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": false,
+        "svm_raw": false,
+        "svm_gated": false
+      }
+    },
+    {
+      "input": "我刚学吉他，左手一换和弦就按不响，咋练啊？",
+      "expected": {
+        "topic": null,
+        "file_name": null,
+        "page_number": null
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": true
+      }
+    },
+    {
+      "input": "这盆薄荷的叶子都黄了，是不是水浇多了？",
+      "expected": {
+        "topic": null,
+        "file_name": null,
+        "page_number": null
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": true
+      }
+    },
+    {
+      "input": "大衣洗完缩水了，还有办法弄回原来的尺寸吗？",
+      "expected": {
+        "topic": null,
+        "file_name": null,
+        "page_number": null
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": true
+      }
+    },
+    {
+      "input": "我和房东的租房合同快到期了，续租押金还要再交一遍吗？",
+      "expected": {
+        "topic": null,
+        "file_name": null,
+        "page_number": null
+      },
+      "actual": {
+        "retrieval": [],
+        "svm_raw": "ml.svm",
+        "svm_gated": null,
+        "support": 0.0,
+        "margin": 0.003786768469369317
+      },
+      "expected_page_rank": null,
+      "correct": {
+        "retrieval": true,
+        "svm_raw": false,
+        "svm_gated": true
+      }
+    }
+  ]
+}

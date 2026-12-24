@@ -1,0 +1,186 @@
+{
+  "at": "2026-12-23T14:03:18+08:00",
+  "learning_sha256": "a4981ee404b7c0f5222b627a451c5a37e011b63d443aa5a00a663924c829929c",
+  "count": 16,
+  "cited": 16,
+  "verbatim": 16,
+  "partial": 4,
+  "rows": [
+    {
+      "point": "python.collections",
+      "question": "字典和列表怎么选？",
+      "sources": [
+        "Python 程序设计 · python.pdf · 第 1 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 集合 set 只保留不同的元素。字典 dict 把键映射到值，可用人名查借阅次数。  \n查找时，字典和集合先按哈希值定位，再比较键或元素是否相等。  \n它们要求键或元素可哈希。哈希分布良好时，查找的平均时间为 O(1)。\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页"
+    },
+    {
+      "point": "python.exceptions",
+      "question": "如何捕获 ValueError？",
+      "sources": [
+        "Python 程序设计 · python.pdf · 第 2 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 把字符串转整数的操作放进 try，精确捕获 ValueError。  \n用 raise ... from err 保留原始原因。try 正常执行完毕才进入可选的 else。  \n离开整个 try 语句前会执行 finally，适合用来释放已经获得的资源。\n\n来源：Python 程序设计 · python.pdf · 第 2 页"
+    },
+    {
+      "point": "python.functions",
+      "question": "yield 返回后会怎样？",
+      "sources": [
+        "Python 程序设计 · python.pdf · 第 3 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 调用 late 时先创建生成器，并不立刻遍历列表。第一次 next 才进入循环。  \n遇到 yield 就交出当前值并暂停。再次取值时，从暂停处继续执行。  \n这样可以边读边算，不必先存下全部筛选结果。函数结束后迭代器耗尽。\n\n来源：Python 程序设计 · python.pdf · 第 3 页"
+    },
+    {
+      "point": "sql.ownership",
+      "question": "参数化查询如何限制记录归属？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 1 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 参数化查询把 SQL 与输入值分开提交。SQLite 按顺序将值绑定到问号。  \n第一个参数是要查看的单号；第二个由服务端从已确认的登录身份取得。  \n两个条件用 AND 连接，只返回单号正确且确实属于当前用户的记录。\n\n> 一张借单有唯一单号 id，也有记录归属字段 owner_id。  \n知道单号不代表借单属于本人。查询“我的借单”必须同时匹配两个字段。\n\n来源：关系数据库与 SQL · sql.pdf · 第 1 页"
+    },
+    {
+      "point": "sql.join",
+      "question": "LEFT JOIN 没有匹配时会怎样？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 2 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> LEFT JOIN 保留所有左表行。没有匹配时，右表的列用 NULL 补齐。  \nGROUP BY 按读者编号分组。COUNT(l.id) 只统计非空的借单主键。  \nCOUNT(*) 则把补出来的那一行也算进去，导致零借阅被误记为一次。\n\n来源：关系数据库与 SQL · sql.pdf · 第 2 页"
+    },
+    {
+      "point": "sql.index",
+      "question": "为什么索引没有加速慢查询？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 3 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": true,
+      "answer": "课件中有以下相关内容，但没有直接说明问题的全部细节：\n\n> 额外的索引占用空间，插入或更新数据时也要维护索引中的条目。  \n用 EXPLAIN 看执行计划，再用真实数据比较建索引前后的查询耗时。\n\n> 查用户 7 六月到期的借单。先限定 owner_id = 7，再对 due_at 做范围查询：  \ndue_at >= '2026-06-01' AND due_at < '2026-07-01'。  \n左闭右开的区间覆盖整个六月，也不会把七月的第一笔算进来。\n\n来源：关系数据库与 SQL · sql.pdf · 第 3 页"
+    },
+    {
+      "point": "sql.transaction",
+      "question": "事务隔离怎么避免脏读？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 4 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": true,
+      "answer": "课件中有以下相关内容，但没有直接说明问题的全部细节：\n\n> 隔离级别决定事务能看到哪些并发修改。以 PostgreSQL 的读已提交为例：  \n两个事务更新同一行时，后者会等待持锁的事务结束。如果前者提交，  \n后者会用最新版的行重新判断 WHERE 条件，只有满足条件才继续更新。\n\n来源：关系数据库与 SQL · sql.pdf · 第 4 页"
+    },
+    {
+      "point": "sql.normalization",
+      "question": "第三范式和传递依赖的关系",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 5 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": true,
+      "answer": "课件中有以下相关内容，但没有直接说明问题的全部细节：\n\n> 超键唯一标识行，不能再删列的超键是候选键。对非平凡依赖 X → A，  \n第三范式 3NF 要求 X 是超键或 A 属于某个候选键。BCNF 要求 X 是超键。  \n原表中工具号不是超键，型号也不属于候选键，因此连 3NF 都不满足。\n\n来源：关系数据库与 SQL · sql.pdf · 第 5 页"
+    },
+    {
+      "point": "http.rest",
+      "question": "REST API 接口如何设计？",
+      "sources": [
+        "Web 与网络应用 · http.pptx · 第 1 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> HTTP 是请求与响应的通信协议。REST 是一种  \n架构风格。设计应用程序接口 API 时，可以把  \n某张借单的到期提醒看作有独立地址的资源。\n\n> 用 GET 读取提醒，用 PUT 把它设为指定状态。  \n幂等指同一请求执行多次，预期的服务端效果  \n与执行一次相同。响应的状态码却可以不同。  \n每次请求都应携带处理它所需的身份信息。\n\n来源：Web 与网络应用 · http.pptx · 第 1 页"
+    },
+    {
+      "point": "http.async",
+      "question": "请求超时应该怎么重试？",
+      "sources": [
+        "Web 与网络应用 · http.pptx · 第 2 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 先设总截止时间，每次尝试前重新计算余量。  \n单次超时不能超过余量，重试前的等待也计时。  \n遇到 503 等暂时故障，可逐次加倍等待时间，  \n再加随机抖动，避免多个客户端同时重试。\n\n> GET /loans/42    |    总时限 1 000 ms  \n0  \n400  \n500  \n800  \n1000  \n400 ms  \n首次请求超时，停止等待  \n100 ms  \n退避，暂不发送新请求  \n300 ms  \n第二次请求收到响应  \n第二次请求开始时还剩 500 ms。最终总耗时  \n为 400 + 100 + 300 = 800 ms，余量 200 ms。\n\n来源：Web 与网络应用 · http.pptx · 第 2 页"
+    },
+    {
+      "point": "ml.svm",
+      "question": "SVM 里的支持向量是什么？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 1 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 硬间隔下，贴着间隔带两侧的样本就是支持向量。软间隔允许部分样本  \n进入间隔带，甚至分错类。惩罚系数 C 越大，违反间隔约束的代价越高。  \n核函数计算特征空间中的内积，让 SVM 能在原空间构造非线性边界。\n\n来源：机器学习基础 · ml.pdf · 第 1 页"
+    },
+    {
+      "point": "ml.evaluation",
+      "question": "精确率和召回率有什么区别？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 2 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 精确率 P 问发出的提醒有几成命中；召回率 R 问实际逾期有几成被发现。  \n二者的调和平均 F1 = 2PR / (P + R)。任一指标很低，F1 都会受影响。  \n降低分类阈值会把更多借单标为正类，往往能减少漏报，也可能增加误报。\n\n来源：机器学习基础 · ml.pdf · 第 2 页"
+    },
+    {
+      "point": "ml.overfit",
+      "question": "交叉验证能解决过拟合吗？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 3 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 过拟合是模型把训练数据中的偶然波动也学了进去，在新数据上反而  \n表现较差。训练分数持续上升、验证分数开始下降，是一个典型信号。\n\n> 四折交叉验证：每列是一组不重叠的样本  \n第 1 轮  \n验证  \n训练  \n训练  \n训练  \n第 2 轮  \n训练  \n验证  \n训练  \n训练  \n第 3 轮  \n训练  \n训练  \n验证  \n训练  \n第 4 轮  \n训练  \n训练  \n训练  \n验证  \n验证准确率：70%、80%、65%、85%  \n四折均值 = (70 + 80 + 65 + 85) / 4 = 75%  \n均值是 75%，最高与最低相差 20 个百分点。  \n只报告最好的一轮，会高估模型的典型表现。\n\n> 先留出最终测试集。把其余样本分成 K 折，每轮用一折验证，其余折训练。  \n比较各折均值和波动，选择合适的正则化强度，限制模型的复杂程度。  \n确定方案后，用全部非测试样本重新训练，最后才用测试集评估泛化表现。\n\n来源：机器学习基础 · ml.pdf · 第 3 页"
+    },
+    {
+      "point": "ml.regression",
+      "question": "梯度下降如何优化均方误差？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 4 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 梯度描述参数变化时损失如何变化。沿负梯度方向迈一小步可降低损失。  \n梯度下降用当前参数减去学习率乘以梯度。本例固定 b = 0，只更新 w。  \n在 w = 1 时梯度为 -16。取学习率 0.1，新斜率为 1 - 0.1 × (-16) = 2.6。\n\n> 线性回归用 ŷ = wx + b 预测目标值 y。斜率 w 表示 x 每增加一单位，  \n预测值改变多少。均方误差 MSE 是所有样本预测误差平方的平均值。\n\n来源：机器学习基础 · ml.pdf · 第 4 页"
+    },
+    {
+      "point": "data.cleaning",
+      "question": "如何处理缺失值与重复行？",
+      "sources": [
+        "数据分析与可视化 · data.pdf · 第 1 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": true,
+      "answer": "课件中有以下相关内容，但没有直接说明问题的全部细节：\n\n> 示例用 pd 表示 Pandas。按上报时间排序，用 drop_duplicates 按 id 去重。  \nkeep=\"last\" 保留每组的最后一条。用 to_numeric 把文本转换为数值时，  \n指定 errors=\"coerce\" 可把无法解析的时长转成缺失值，方便回查原记录。\n\n> 本例的 DataFrame 中每行是一次上报，不一定是独立借单。同一借单可能  \n更正时长，因此重复的 id 代表多个版本，不能把它们全部计入总时长。\n\n来源：数据分析与可视化 · data.pdf · 第 1 页"
+    },
+    {
+      "point": "data.visualization",
+      "question": "什么时候用折线图展示趋势？",
+      "sources": [
+        "数据分析与可视化 · data.pdf · 第 2 页"
+      ],
+      "cited": true,
+      "verbatim": true,
+      "partial": false,
+      "answer": "课件原文：\n\n> 比较类别大小，用共用零基线的条形图。条长正比于数值，便于比较差额。  \n观察连续月份的趋势，用按时间排列的折线图。研究两项数值的关系，  \n可用散点图。给仪表板上的图表标出单位和分母，方便读者复算结论。\n\n来源：数据分析与可视化 · data.pdf · 第 2 页"
+    }
+  ]
+}

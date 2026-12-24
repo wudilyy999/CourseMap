@@ -1,0 +1,615 @@
+{
+  "at": "2026-12-23T14:01:23+08:00",
+  "python": "3.12.14",
+  "os": "Darwin arm64",
+  "scope": "构造题；实际读取随包课件；无外部模型",
+  "setup_ms": 642.04,
+  "mode": "real",
+  "training_examples": 96,
+  "courses": [
+    "Python 程序设计 · 3 页可检索课件",
+    "关系数据库与 SQL · 5 页可检索课件",
+    "Web 与网络应用 · 2 页可检索课件",
+    "机器学习基础 · 4 页可检索课件",
+    "数据分析与可视化 · 2 页可检索课件"
+  ],
+  "retrieval_and_classifier": [
+    {
+      "topic": "python.collections",
+      "query": "字典和列表怎么选？",
+      "expected": "python/python.pdf p.1",
+      "rank": 1,
+      "top": [
+        "Python 程序设计 · python.pdf · 第 1 页"
+      ],
+      "elapsed_ms": 11.129,
+      "svm_input": "用键值对统计访问次数",
+      "svm_pred": null,
+      "svm_raw": [
+        "python.collections",
+        0.2735287288935757,
+        0.5369091936396324
+      ]
+    },
+    {
+      "topic": "python.exceptions",
+      "query": "如何捕获 ValueError？",
+      "expected": "python/python.pdf p.2",
+      "rank": 1,
+      "top": [
+        "Python 程序设计 · python.pdf · 第 2 页"
+      ],
+      "elapsed_ms": 10.881,
+      "svm_input": "输入格式不合法时如何捕获运行时错误",
+      "svm_pred": "python.exceptions",
+      "svm_raw": [
+        "python.exceptions",
+        0.6623384413427769,
+        1.1254224063251688
+      ]
+    },
+    {
+      "topic": "python.functions",
+      "query": "yield 返回后会怎样？",
+      "expected": "python/python.pdf p.3",
+      "rank": 1,
+      "top": [
+        "Python 程序设计 · python.pdf · 第 3 页"
+      ],
+      "elapsed_ms": 10.554,
+      "svm_input": "按需逐行读取大文件",
+      "svm_pred": "python.functions",
+      "svm_raw": [
+        "python.functions",
+        0.46301014225416187,
+        0.8911288350616959
+      ]
+    },
+    {
+      "topic": "sql.ownership",
+      "query": "参数化查询如何限制记录归属？",
+      "expected": "sql/sql.pdf p.1",
+      "rank": 1,
+      "top": [
+        "关系数据库与 SQL · sql.pdf · 第 1 页"
+      ],
+      "elapsed_ms": 10.635,
+      "svm_input": "查询当前账号的最近十条记录",
+      "svm_pred": "sql.ownership",
+      "svm_raw": [
+        "sql.ownership",
+        0.4065375692824533,
+        1.1435033490094275
+      ]
+    },
+    {
+      "topic": "sql.join",
+      "query": "LEFT JOIN 没有匹配时会怎样？",
+      "expected": "sql/sql.pdf p.2",
+      "rank": 1,
+      "top": [
+        "关系数据库与 SQL · sql.pdf · 第 2 页"
+      ],
+      "elapsed_ms": 10.679,
+      "svm_input": "按客户分组汇总订单金额",
+      "svm_pred": "sql.join",
+      "svm_raw": [
+        "sql.join",
+        0.5085712410350426,
+        1.412078515383834
+      ]
+    },
+    {
+      "topic": "sql.index",
+      "query": "为什么索引没有加速慢查询？",
+      "expected": "sql/sql.pdf p.3",
+      "rank": 1,
+      "top": [
+        "关系数据库与 SQL · sql.pdf · 第 3 页"
+      ],
+      "elapsed_ms": 10.617,
+      "svm_input": "用执行计划排查全表扫描",
+      "svm_pred": "sql.index",
+      "svm_raw": [
+        "sql.index",
+        0.5562978319943108,
+        0.771173531682949
+      ]
+    },
+    {
+      "topic": "sql.transaction",
+      "query": "事务隔离怎么避免脏读？",
+      "expected": "sql/sql.pdf p.4",
+      "rank": 1,
+      "top": [
+        "关系数据库与 SQL · sql.pdf · 第 4 页"
+      ],
+      "elapsed_ms": 10.622,
+      "svm_input": "发生转账失败时应全部回滚",
+      "svm_pred": "sql.transaction",
+      "svm_raw": [
+        "sql.transaction",
+        0.5241803174444069,
+        0.8763008086040984
+      ]
+    },
+    {
+      "topic": "sql.normalization",
+      "query": "第三范式和传递依赖的关系",
+      "expected": "sql/sql.pdf p.5",
+      "rank": 1,
+      "top": [
+        "关系数据库与 SQL · sql.pdf · 第 5 页"
+      ],
+      "elapsed_ms": 10.458,
+      "svm_input": "分解关系表来去除传递依赖",
+      "svm_pred": "sql.normalization",
+      "svm_raw": [
+        "sql.normalization",
+        0.4510419793704309,
+        1.3291570519773483
+      ]
+    },
+    {
+      "topic": "http.rest",
+      "query": "REST API 接口如何设计？",
+      "expected": "http/http.pptx p.1",
+      "rank": 1,
+      "top": [
+        "Web 与网络应用 · http.pptx · 第 1 页"
+      ],
+      "elapsed_ms": 10.486,
+      "svm_input": "为资源请求返回正确的状态码",
+      "svm_pred": "http.rest",
+      "svm_raw": [
+        "http.rest",
+        0.33860117400913675,
+        0.9520452291653315
+      ]
+    },
+    {
+      "topic": "http.async",
+      "query": "请求超时应该怎么重试？",
+      "expected": "http/http.pptx p.2",
+      "rank": 1,
+      "top": [
+        "Web 与网络应用 · http.pptx · 第 2 页"
+      ],
+      "elapsed_ms": 10.466,
+      "svm_input": "减少网络等待对主线程的阻塞",
+      "svm_pred": "http.async",
+      "svm_raw": [
+        "http.async",
+        0.3255498230996777,
+        1.09175428689311
+      ]
+    },
+    {
+      "topic": "ml.svm",
+      "query": "SVM 里的支持向量是什么？",
+      "expected": "ml/ml.pdf p.1",
+      "rank": 1,
+      "top": [
+        "机器学习基础 · ml.pdf · 第 1 页"
+      ],
+      "elapsed_ms": 10.475,
+      "svm_input": "如何构建一个最优超平面",
+      "svm_pred": "ml.svm",
+      "svm_raw": [
+        "ml.svm",
+        0.5033505030721181,
+        0.7715503414285717
+      ]
+    },
+    {
+      "topic": "ml.evaluation",
+      "query": "精确率和召回率有什么区别？",
+      "expected": "ml/ml.pdf p.2",
+      "rank": 1,
+      "top": [
+        "机器学习基础 · ml.pdf · 第 2 页"
+      ],
+      "elapsed_ms": 10.516,
+      "svm_input": "比较误报和漏报对业务的影响",
+      "svm_pred": "ml.evaluation",
+      "svm_raw": [
+        "ml.evaluation",
+        0.41745984079689136,
+        0.8641587925011353
+      ]
+    },
+    {
+      "topic": "ml.overfit",
+      "query": "交叉验证能解决过拟合吗？",
+      "expected": "ml/ml.pdf p.3",
+      "rank": 1,
+      "top": [
+        "机器学习基础 · ml.pdf · 第 3 页"
+      ],
+      "elapsed_ms": 10.422,
+      "svm_input": "提高模型在新样本上的泛化能力",
+      "svm_pred": "ml.overfit",
+      "svm_raw": [
+        "ml.overfit",
+        0.5373678158389328,
+        0.7018214422825861
+      ]
+    },
+    {
+      "topic": "ml.regression",
+      "query": "梯度下降如何优化均方误差？",
+      "expected": "ml/ml.pdf p.4",
+      "rank": 1,
+      "top": [
+        "机器学习基础 · ml.pdf · 第 4 页"
+      ],
+      "elapsed_ms": 10.41,
+      "svm_input": "更新参数以降低预测误差平方和",
+      "svm_pred": "ml.regression",
+      "svm_raw": [
+        "ml.regression",
+        0.7228300783642085,
+        1.2637961260705284
+      ]
+    },
+    {
+      "topic": "data.cleaning",
+      "query": "如何处理缺失值与重复行？",
+      "expected": "data/data.pdf p.1",
+      "rank": 1,
+      "top": [
+        "数据分析与可视化 · data.pdf · 第 1 页"
+      ],
+      "elapsed_ms": 10.505,
+      "svm_input": "识别并清除表格中的重复行",
+      "svm_pred": "data.cleaning",
+      "svm_raw": [
+        "data.cleaning",
+        0.6109283584831137,
+        1.1732546968634983
+      ]
+    },
+    {
+      "topic": "data.visualization",
+      "query": "什么时候用折线图展示趋势？",
+      "expected": "data/data.pdf p.2",
+      "rank": 1,
+      "top": [
+        "数据分析与可视化 · data.pdf · 第 2 页"
+      ],
+      "elapsed_ms": 2.513,
+      "svm_input": "绘制散点图来表示两个变量的关系",
+      "svm_pred": "data.visualization",
+      "svm_raw": [
+        "data.visualization",
+        0.5771856923930822,
+        0.8871266482105914
+      ]
+    }
+  ],
+  "negative": [
+    {
+      "query": "今天中午吃什么？",
+      "svm": null,
+      "results": 0
+    },
+    {
+      "query": "明天会下雨吗？",
+      "svm": null,
+      "results": 0
+    },
+    {
+      "query": "商务英语口语教学",
+      "svm": null,
+      "results": 0
+    },
+    {
+      "query": "办理出差报销",
+      "svm": null,
+      "results": 0
+    },
+    {
+      "query": "剪辑短视频和摄影",
+      "svm": null,
+      "results": 0
+    },
+    {
+      "query": "音乐节门票",
+      "svm": null,
+      "results": 0
+    }
+  ],
+  "metrics": {
+    "n": 16,
+    "hit1": 16,
+    "hit3": 16,
+    "median_search_ms": 10.511,
+    "max_search_ms": 11.129,
+    "svm_raw_correct": 16,
+    "svm_accepted_correct": 15,
+    "svm_reject": 1
+  },
+  "jd": [
+    {
+      "input": "Proficient in Python, SVM and machine learning. Train and evaluate classification models.",
+      "summary": "必需：Python 数据结构（原文：Proficient in Python, SVM and machine learning.）\n必需：支持向量机 SVM（原文：Proficient in Python, SVM and machine learning.）\n必需：分类模型评估（原文：Proficient in Python, SVM and machine learning.）",
+      "points": [
+        {
+          "id": "python.collections",
+          "title": "Python 数据结构",
+          "course_ids": [
+            "python"
+          ],
+          "requirement_level": "required",
+          "evidence_quote": "Proficient in Python, SVM and machine learning."
+        },
+        {
+          "id": "ml.svm",
+          "title": "支持向量机 SVM",
+          "course_ids": [
+            "ml"
+          ],
+          "requirement_level": "required",
+          "evidence_quote": "Proficient in Python, SVM and machine learning."
+        },
+        {
+          "id": "ml.evaluation",
+          "title": "分类模型评估",
+          "course_ids": [
+            "ml"
+          ],
+          "requirement_level": "required",
+          "evidence_quote": "Proficient in Python, SVM and machine learning."
+        }
+      ]
+    },
+    {
+      "input": "Use support vector machines (SVM) to classify data.",
+      "summary": "仅提及：支持向量机 SVM（原文：Use support vector machines (SVM) to classify data.）\n仅提及：分类模型评估（原文：Machine Learning Intern）",
+      "points": [
+        {
+          "id": "ml.svm",
+          "title": "支持向量机 SVM",
+          "course_ids": [
+            "ml"
+          ],
+          "requirement_level": "mentioned",
+          "evidence_quote": "Use support vector machines (SVM) to classify data."
+        },
+        {
+          "id": "ml.evaluation",
+          "title": "分类模型评估",
+          "course_ids": [
+            "ml"
+          ],
+          "requirement_level": "mentioned",
+          "evidence_quote": "Machine Learning Intern"
+        }
+      ]
+    },
+    {
+      "input": "今天中午吃什么？",
+      "rejected": "NO_KNOWLEDGE_POINTS"
+    },
+    {
+      "input": "Python experience is a plus.",
+      "summary": "加分项：Python 数据结构（原文：Python experience is a plus.）",
+      "points": [
+        {
+          "id": "python.collections",
+          "title": "Python 数据结构",
+          "course_ids": [
+            "python"
+          ],
+          "requirement_level": "preferred",
+          "evidence_quote": "Python experience is a plus."
+        }
+      ]
+    },
+    {
+      "input": "男性优先，要求熟悉 SQL，掌握 Python。",
+      "summary": "必需：SQL 查询与记录归属（原文：要求熟悉 SQL）\n必需：Python 数据结构（原文：掌握 Python。）",
+      "points": [
+        {
+          "id": "sql.ownership",
+          "title": "SQL 查询与记录归属",
+          "course_ids": [
+            "sql"
+          ],
+          "requirement_level": "required",
+          "evidence_quote": "要求熟悉 SQL"
+        },
+        {
+          "id": "python.collections",
+          "title": "Python 数据结构",
+          "course_ids": [
+            "python"
+          ],
+          "requirement_level": "required",
+          "evidence_quote": "掌握 Python。"
+        }
+      ]
+    },
+    {
+      "input": "负责按客户汇总金额",
+      "summary": "模型推测，非明确要求：多表关联与聚合",
+      "points": [
+        {
+          "id": "sql.join",
+          "title": "多表关联与聚合",
+          "course_ids": [
+            "sql"
+          ],
+          "requirement_level": "inferred",
+          "evidence_quote": ""
+        }
+      ]
+    }
+  ],
+  "learning": {
+    "lecture": "# 支持向量机 SVM · 学习讲义\n\n目标岗位：模型研发\n\n岗位原文（必需）：熟悉 SVM 和分类模型评估，会处理过拟合。\n\n## 课件原文\n\n> 线性支持向量机用超平面划分两类样本。对线性可分的数据，硬间隔 SVM  \n让离边界最近的样本到边界的距离尽可能大，这就是最大间隔。\n\n> 硬间隔下，贴着间隔带两侧的样本就是支持向量。软间隔允许部分样本  \n进入间隔带，甚至分错类。惩罚系数 C 越大，违反间隔约束的代价越高。  \n核函数计算特征空间中的内积，让 SVM 能在原空间构造非线性边界。\n\n> 金额以元还是分计量，会改变特征之间的相对尺度，从而改变距离。  \n用训练集拟合标准化参数，再用同一组参数变换验证集和测试集。\n\n来源：机器学习基础 · ml.pdf · 第 1 页\n\n## 学习建议与练习\n\n1. 对照上面的原文，圈出“支持向量机 SVM”的关键术语，合上课件用一句话复述。\n2. 画出两类样本和两条候选分界线，标出距每条线最近的样本，比较两侧的间隔。\n3. 回到标注的来源，逐条核对你的解释，标出没有原文支持的部分。",
+    "dialog": [
+      {
+        "question": "什么是支持向量？",
+        "answer": "课件原文：\n\n> 硬间隔下，贴着间隔带两侧的样本就是支持向量。软间隔允许部分样本  \n进入间隔带，甚至分错类。惩罚系数 C 越大，违反间隔约束的代价越高。  \n核函数计算特征空间中的内积，让 SVM 能在原空间构造非线性边界。\n\n来源：机器学习基础 · ml.pdf · 第 1 页"
+      },
+      {
+        "question": "能举个例子吗？",
+        "answer": "课件原文：\n\n> 按重量 x 和长度 y 分类，圆点和方块表示两类。  \ny  \nx = 2  \nx = 3  \nx = 4  \nx  \n白圈标出两个支持向量，分别位于 x = 2 和 x = 4。  \n中线 x = 3 到它们的距离各为 1，间隔带的宽度为 2。\n\n来源：机器学习基础 · ml.pdf · 第 1 页"
+      },
+      {
+        "question": "今天中午吃什么？",
+        "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+      }
+    ]
+  },
+  "interview": [
+    {
+      "question": "学习记录表 learning 有 user_id 和 created_at。请写 SQL 只取当前用户最近 10 条记录，说明用户 ID 的来源、传参方式和越权防护。",
+      "answer": "不会。",
+      "evaluation": {
+        "summary": "要点覆盖得分 0/100，已评价 1 个知识点。建议复习：SQL 查询与记录归属。",
+        "markdown": "# 面试评价\n\n要点覆盖得分 0/100，已评价 1 个知识点。建议复习：SQL 查询与记录归属。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## SQL 查询与记录归属 · 0/100（命中 0/5 项）\n- 暂未识别到本题要点。\n\n**改进建议**\n- 待补充（关键项）：从服务端已验证的登录会话中读取当前用户 ID。\n- 待补充（关键项）：在查询中用 WHERE user_id = ? 限定记录归属。\n- 待补充（关键项）：把当前用户 ID 作为参数绑定到占位符，不拼接输入。\n- 待补充：按 created_at 降序排列，用 LIMIT 10 截取最近十条。\n- 待补充（关键项）：拒绝或忽略客户端指定的其他用户 ID，不能让它替换登录身份。",
+        "weak_point_ids": [
+          "sql.ownership"
+        ],
+        "score": 0,
+        "details": [
+          {
+            "knowledge_point_id": "sql.ownership",
+            "score": 0,
+            "rubric": [
+              {
+                "criterion": "从服务端已验证的登录会话中读取当前用户 ID。",
+                "critical": true,
+                "turn": null
+              },
+              {
+                "criterion": "在查询中用 WHERE user_id = ? 限定记录归属。",
+                "critical": true,
+                "turn": null
+              },
+              {
+                "criterion": "把当前用户 ID 作为参数绑定到占位符，不拼接输入。",
+                "critical": true,
+                "turn": null
+              },
+              {
+                "criterion": "按 created_at 降序排列，用 LIMIT 10 截取最近十条。",
+                "critical": false,
+                "turn": null
+              },
+              {
+                "criterion": "拒绝或忽略客户端指定的其他用户 ID，不能让它替换登录身份。",
+                "critical": true,
+                "turn": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "question": "学习记录表 learning 有 user_id 和 created_at。请写 SQL 只取当前用户最近 10 条记录，说明用户 ID 的来源、传参方式和越权防护。",
+      "answer": "使用 WHERE user_id = ? 过滤用户，再按时间排序。",
+      "evaluation": {
+        "summary": "要点覆盖得分 20/100，已评价 1 个知识点。建议复习：SQL 查询与记录归属。",
+        "markdown": "# 面试评价\n\n要点覆盖得分 20/100，已评价 1 个知识点。建议复习：SQL 查询与记录归属。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## SQL 查询与记录归属 · 20/100（命中 1/5 项）\n- 第 1 轮命中：在查询中用 WHERE user_id = ? 限定记录归属。\n\n**改进建议**\n- 待补充（关键项）：从服务端已验证的登录会话中读取当前用户 ID。\n- 待补充（关键项）：把当前用户 ID 作为参数绑定到占位符，不拼接输入。\n- 待补充：按 created_at 降序排列，用 LIMIT 10 截取最近十条。\n- 待补充（关键项）：拒绝或忽略客户端指定的其他用户 ID，不能让它替换登录身份。",
+        "weak_point_ids": [
+          "sql.ownership"
+        ],
+        "score": 20,
+        "details": [
+          {
+            "knowledge_point_id": "sql.ownership",
+            "score": 20,
+            "rubric": [
+              {
+                "criterion": "从服务端已验证的登录会话中读取当前用户 ID。",
+                "critical": true,
+                "turn": null
+              },
+              {
+                "criterion": "在查询中用 WHERE user_id = ? 限定记录归属。",
+                "critical": true,
+                "turn": 1
+              },
+              {
+                "criterion": "把当前用户 ID 作为参数绑定到占位符，不拼接输入。",
+                "critical": true,
+                "turn": null
+              },
+              {
+                "criterion": "按 created_at 降序排列，用 LIMIT 10 截取最近十条。",
+                "critical": false,
+                "turn": null
+              },
+              {
+                "criterion": "拒绝或忽略客户端指定的其他用户 ID，不能让它替换登录身份。",
+                "critical": true,
+                "turn": null
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "question": "学习记录表 learning 有 user_id 和 created_at。请写 SQL 只取当前用户最近 10 条记录，说明用户 ID 的来源、传参方式和越权防护。",
+      "answer": "从当前登录会话读取用户 ID，以 SELECT * FROM learning WHERE user_id = ? ORDER BY created_at DESC LIMIT 10 做参数化查询，用该 ID 绑定查询参数，不接受客户端传入其他用户 ID。",
+      "evaluation": {
+        "summary": "要点覆盖得分 100/100，已评价 1 个知识点。",
+        "markdown": "# 面试评价\n\n要点覆盖得分 100/100，已评价 1 个知识点。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## SQL 查询与记录归属 · 100/100（命中 5/5 项）\n- 第 1 轮命中：从服务端已验证的登录会话中读取当前用户 ID。\n- 第 1 轮命中：在查询中用 WHERE user_id = ? 限定记录归属。\n- 第 1 轮命中：把当前用户 ID 作为参数绑定到占位符，不拼接输入。\n- 第 1 轮命中：按 created_at 降序排列，用 LIMIT 10 截取最近十条。\n- 第 1 轮命中：拒绝或忽略客户端指定的其他用户 ID，不能让它替换登录身份。\n\n**改进建议**\n- 尝试拓展：如果第十条和第十一条时间戳相同，怎样保证查询结果稳定？",
+        "weak_point_ids": [],
+        "score": 100,
+        "details": [
+          {
+            "knowledge_point_id": "sql.ownership",
+            "score": 100,
+            "rubric": [
+              {
+                "criterion": "从服务端已验证的登录会话中读取当前用户 ID。",
+                "critical": true,
+                "turn": 1
+              },
+              {
+                "criterion": "在查询中用 WHERE user_id = ? 限定记录归属。",
+                "critical": true,
+                "turn": 1
+              },
+              {
+                "criterion": "把当前用户 ID 作为参数绑定到占位符，不拼接输入。",
+                "critical": true,
+                "turn": 1
+              },
+              {
+                "criterion": "按 created_at 降序排列，用 LIMIT 10 截取最近十条。",
+                "critical": false,
+                "turn": 1
+              },
+              {
+                "criterion": "拒绝或忽略客户端指定的其他用户 ID，不能让它替换登录身份。",
+                "critical": true,
+                "turn": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "review": {
+    "questions": [
+      "学习记录表 learning 有 user_id 和 created_at。请写 SQL 只取当前用户最近 10 条记录，说明用户 ID 的来源、传参方式和越权防护。",
+      "追问（SQL 查询与记录归属）：查询用的用户 ID 从哪里获取，为什么这个来源可信？",
+      "追问（SQL 查询与记录归属）：写出限定学习记录归属的 WHERE 条件。"
+    ],
+    "point": "sql.ownership",
+    "source": "关系数据库与 SQL · sql.pdf · 第 1 页"
+  },
+  "reopened": {
+    "same_report": true,
+    "same_lecture": true,
+    "interviews": 4
+  }
+}

@@ -1,0 +1,22 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>循图 · 独立评阅</title><style>
+*{box-sizing:border-box} body{margin:0 auto;padding:24px;max-width:820px;color:#142843;background:#f3f5fa;font:16px/1.6 system-ui,sans-serif}header,footer,.line{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}header{font-weight:650;color:#484bb3}article{border:1px solid #dfe2ec;border-radius:18px;padding:22px 26px;background:white;margin:14px 0}h1{font-size:21px;margin:8px 0}h2{font-size:15px;color:#4c5995;margin:8px 0}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 16px}aside,small{font-size:14px;color:#455970}button,label{display:inline-block;cursor:pointer;padding:9px 14px;background:white;border:1px solid #ced5e5;border-radius:9px;color:#1b335b;font:inherit}label:has(:checked){border-color:#4549b5;background:#efefff}button.primary{background:#4549b5;color:white}button:disabled{opacity:.5;cursor:default}.line{border-top:1px solid #e9ebf2;padding:10px 0}progress{width:100%;accent-color:#4f50b9}#msg{color:#8b4113}input[type=file]{max-width:100%}
+</style><header><span id="title"></span><small id="counter"></small></header><progress id="bar"></progress>
+<h1 id="heading"></h1><aside id="guide"></aside><article><small id="code"></small><h2>问题</h2><p id="question"></p><h2>待评回答</h2><p id="answer"></p><h2 id="ref"></h2><p id="source"></p><section id="options"></section></article>
+<footer><button id="prev">上一题</button><button id="next" class="primary">下一题</button><button id="missing">定位未评</button><button id="save">下载结果 / 暂存</button></footer><p id="msg" role="status"></p>
+<aside>只在当前页面处理，不联网。关闭前请下载保存；评完后只回传最终 JSON。继续上次评阅：<input id="restore" type="file" accept=".json"></aside>
+<script>
+const data=/*DATA*/null, el=id=>document.getElementById(id), qa=data.form==='C';
+let index=0, results={}; const rows=data.rows, fields=qa?data.facts:['判断'];
+el('title').textContent='循图　/　独立评阅 '+data.form; el('heading').textContent=qa?'先核对文字，再判断它有没有回答问题':'依据要点判断，不按措辞相似度打分';
+el('guide').textContent=qa?'对照下方课件物理页文字。原句存在不等于论断成立。分别判断引用、支持、完整性和是否应拒答。':'请独立评阅自编样例，不查看系统结果。核心结论相反选“存在错误”；方向正确但漏项选“待补充”；意思明确且要点齐全选“通过”；无法确定立场选“待确认”。';
+el('ref').textContent=qa?'原页文字（保留提取顺序）':'核对要点';
+function full(key){return fields.every((_,j)=>results[key]?.[j])}
+function progress(){let n=rows.filter(r=>full(r[0])).length; el('counter').textContent=`已评 ${n} / ${rows.length}`;el('bar').value=n/rows.length;el('msg').textContent=n===rows.length?'全部完成，请下载最终结果。':''}
+function show(i){index=i;let [key,q,a,s]=rows[i];el('code').textContent=`第 ${i+1} 题　·　${key}`;el('question').textContent=q;el('answer').textContent=a;el('source').textContent=s;el('prev').disabled=i===0;el('next').disabled=i===rows.length-1;el('options').replaceChildren();
+fields.forEach((f,j)=>{let line=document.createElement('div');line.className='line';line.textContent=f;const opts=qa?{'是':'是','否':'否'}:data.labels;for(const [value,text] of Object.entries(opts)){let label=document.createElement('label'),b=document.createElement('input');b.type='radio';b.name='r'+j;b.checked=results[key]?.[j]===value;b.onchange=()=>{(results[key]??=Array(fields.length).fill(''))[j]=value;progress()};label.append(b,text);line.append(label)}el('options').append(line)});progress();window.scrollTo(0,0)}
+el('prev').onclick=()=>show(index-1);el('next').onclick=()=>show(index+1);el('missing').onclick=()=>{let i=rows.findIndex(r=>!full(r[0]));if(i>=0)show(i);else progress()};
+el('save').onclick=()=>{const {form,version}=data;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({form,version,results})],{type:'application/json'}));a.download=form+(rows.every(r=>full(r[0]))?'':'-草稿')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+el('restore').onchange=async e=>{try{const obj=JSON.parse(await e.target.files[0].text());if(data.form!==obj.form||data.version!==obj.version||!obj.results||Object.entries(obj.results).some(([k,v])=>!rows.some(r=>r[0]===k)||!Array.isArray(v)||v.length!==fields.length||v.some(x=>!['',...(qa?['是','否']:Object.keys(data.labels))].includes(x))))throw Error();if(Object.keys(results).length&&!confirm('用所选文件替换本页的评阅进度？'))return;results=obj.results;show(0);el('missing').click()}catch{el('msg').textContent='不能读取，请确认是本份评阅的 JSON。'}finally{e.target.value=''}};show(0);
+</script></html>

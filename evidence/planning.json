@@ -1,0 +1,369 @@
+{
+  "scope": "自编开发样例、规则预期和自动回放；非真实招聘样本，非独立盲评，不能证明学习效果。",
+  "version": {
+    "tools/planning_eval.py": "759ff5f16905ff3c5518d5507f47309d5c30f12c4be5ae4e9232c24f0c31cb92",
+    "xuntu/engine/planning.py": "1e41b12e14fcbf56e1588e47b14c93b82b6c481a2e4aafdaf29e76193534d69d",
+    "xuntu/engine/analysis.py": "65dadc736120195e1f53d077168764f56137369615690e417a0f693b74ee9a66",
+    "xuntu/engine/topics.py": "0664fba907558fde77108c4c75e461ec23bf9f4ae9795308ab7822b8824cf016",
+    "resources/cases.json": "30320dc4b01097f2245ac5aff0dc34889cef6b82336d3180c888671c525568bf"
+  },
+  "jd": {
+    "n": 18,
+    "role_correct": 18,
+    "exact": 17,
+    "scope": "每条按规范化关键词集合比较；skills=必需∪加分，排除和目录外另计。",
+    "counts": {
+      "skills": {
+        "tp": 37,
+        "fp": 0,
+        "fn": 2,
+        "micro_f1": 0.9737
+      },
+      "required": {
+        "tp": 29,
+        "fp": 0,
+        "fn": 1,
+        "micro_f1": 0.9831
+      },
+      "preferred": {
+        "tp": 8,
+        "fp": 0,
+        "fn": 1,
+        "micro_f1": 0.9412
+      },
+      "excluded": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 0,
+        "micro_f1": 1.0
+      },
+      "uncovered": {
+        "tp": 7,
+        "fp": 0,
+        "fn": 1,
+        "micro_f1": 0.9333
+      }
+    },
+    "confusion": {
+      "required_as_preferred": 0,
+      "preferred_as_required": 0
+    },
+    "failures": [
+      {
+        "jd": "数据分析师，SQL 写得溜，玩过 dbt 最好。",
+        "diff": {
+          "required": {
+            "expected": [
+              "SQL"
+            ],
+            "actual": []
+          },
+          "preferred": {
+            "expected": [
+              "dbt"
+            ],
+            "actual": []
+          },
+          "uncovered": {
+            "expected": [
+              "dbt"
+            ],
+            "actual": []
+          }
+        }
+      }
+    ]
+  },
+  "simulated_day_1": "2026-05-20",
+  "bank_size": 24,
+  "schedules": {
+    "数据分析": {
+      "jd": "数据分析实习生，熟悉 Python。",
+      "reviews": {},
+      "days": 1,
+      "budget": 15,
+      "history": [],
+      "minutes_used": [
+        10
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "versions",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：Python；数据分析方向推断：Pandas、数据清洗"
+        }
+      ]
+    },
+    "后端开发": {
+      "jd": "后端开发实习生，熟悉 Python。",
+      "reviews": {},
+      "days": 1,
+      "budget": 15,
+      "history": [],
+      "minutes_used": [
+        10
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "concurrency",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：Python；后端开发方向推断：接口"
+        }
+      ]
+    },
+    "机器学习": {
+      "jd": "机器学习实习生，熟悉 Python。",
+      "reviews": {},
+      "days": 1,
+      "budget": 15,
+      "history": [],
+      "minutes_used": [
+        10
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "threshold",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；机器学习方向推断：模型评估"
+        }
+      ]
+    },
+    "short": {
+      "jd": "分析不同渠道的新客转化，熟悉 SQL 和 Pandas，能解释指标波动",
+      "reviews": {},
+      "days": 1,
+      "budget": 15,
+      "history": [],
+      "minutes_used": [
+        10
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "conversion",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：SQL；数据分析方向推断：转化、去重、外连接"
+        }
+      ]
+    },
+    "long": {
+      "jd": "分析不同渠道的新客转化，熟悉 SQL 和 Pandas，能解释指标波动",
+      "reviews": {},
+      "days": 1,
+      "budget": 60,
+      "history": [],
+      "minutes_used": [
+        60
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "conversion",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：SQL；数据分析方向推断：转化、去重、外连接"
+        },
+        {
+          "case_id": "versions",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：Pandas；数据分析方向推断：去重、数据清洗"
+        },
+        {
+          "case_id": "weighted",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：指标波动"
+        },
+        {
+          "case_id": "missing",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：Pandas；数据分析方向推断：数据清洗"
+        },
+        {
+          "case_id": "fanout",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：SQL"
+        },
+        {
+          "case_id": "retention",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：SQL"
+        }
+      ]
+    },
+    "correction": {
+      "jd": "分析不同渠道的新客转化，熟悉 SQL 和 Pandas，能解释指标波动",
+      "reviews": {
+        "sql.join": "了解",
+        "data.cleaning": "必需"
+      },
+      "days": 1,
+      "budget": 15,
+      "history": [],
+      "minutes_used": [
+        10
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "versions",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；按个人复核排序：必需；JD 必需：Pandas；数据分析方向推断：去重、数据清洗"
+        }
+      ]
+    },
+    "queue": {
+      "jd": "分析不同渠道的新客转化，熟悉 SQL 和 Pandas，能解释指标波动",
+      "reviews": {},
+      "days": 3,
+      "budget": 15,
+      "history": [
+        {
+          "case_id": "versions",
+          "date": "2026-05-18",
+          "stage": "first",
+          "status": "incorrect",
+          "due": "2026-05-19"
+        },
+        {
+          "case_id": "versions",
+          "date": "2026-05-19",
+          "stage": "retry",
+          "status": "pass",
+          "due": "2026-05-21"
+        },
+        {
+          "case_id": "fanout",
+          "date": "2026-05-19",
+          "stage": "first",
+          "status": "partial",
+          "due": "2026-05-20"
+        },
+        {
+          "case_id": "conversion",
+          "date": "2026-05-19",
+          "stage": "review",
+          "status": "pass",
+          "due": ""
+        }
+      ],
+      "minutes_used": [
+        10,
+        10,
+        10
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "fanout",
+          "day": 1,
+          "minutes": 10,
+          "reason": "到期复测（2026-05-20）：上次只答对一部分，补齐薄弱点；换题独答；JD 必需：SQL"
+        },
+        {
+          "case_id": "versions",
+          "day": 2,
+          "minutes": 10,
+          "reason": "到期复测（2026-05-21）：提示后通过，仍需独立验证；换题独答；JD 必需：Pandas；数据分析方向推断：去重、数据清洗"
+        },
+        {
+          "case_id": "weighted",
+          "day": 3,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：指标波动"
+        }
+      ]
+    },
+    "exclusion": {
+      "jd": "数据分析岗，要求 Pandas，无需 SQL。",
+      "reviews": {
+        "sql.join": "必需"
+      },
+      "days": 3,
+      "budget": 15,
+      "history": [
+        {
+          "case_id": "versions",
+          "date": "2026-05-18",
+          "stage": "first",
+          "status": "incorrect",
+          "due": "2026-05-19"
+        },
+        {
+          "case_id": "versions",
+          "date": "2026-05-19",
+          "stage": "retry",
+          "status": "pass",
+          "due": "2026-05-21"
+        },
+        {
+          "case_id": "fanout",
+          "date": "2026-05-19",
+          "stage": "first",
+          "status": "partial",
+          "due": "2026-05-20"
+        },
+        {
+          "case_id": "conversion",
+          "date": "2026-05-19",
+          "stage": "review",
+          "status": "pass",
+          "due": ""
+        }
+      ],
+      "minutes_used": [
+        10,
+        10,
+        0
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": [
+        {
+          "case_id": "missing",
+          "day": 1,
+          "minutes": 10,
+          "reason": "未诊断，先做短诊断；JD 必需：Pandas；数据分析方向推断：数据清洗"
+        },
+        {
+          "case_id": "versions",
+          "day": 2,
+          "minutes": 10,
+          "reason": "到期复测（2026-05-21）：提示后通过，仍需独立验证；换题独答；JD 必需：Pandas；数据分析方向推断：数据清洗"
+        }
+      ]
+    },
+    "outside": {
+      "jd": "数据分析实习，要求 Excel、VBA，不涉及 SQL。",
+      "reviews": {},
+      "days": 1,
+      "budget": 60,
+      "history": [],
+      "minutes_used": [
+        0
+      ],
+      "unique": true,
+      "within_budget": true,
+      "plan": []
+    }
+  }
+}

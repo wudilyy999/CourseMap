@@ -1,0 +1,156 @@
+{
+  "at": "2026-12-23T13:48:45+08:00",
+  "learning_sha256": "497de7ee99228196d0c02085613594d8d642267f6558054a1c82cd0142d84e34",
+  "count": 16,
+  "cited": 4,
+  "rows": [
+    {
+      "point": "python.collections",
+      "question": "字典和列表怎么选？",
+      "sources": [
+        "Python 程序设计 · python.pdf · 第 1 页",
+        "Python 程序设计 · python.pdf · 第 3 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "python.exceptions",
+      "question": "如何捕获 ValueError？",
+      "sources": [
+        "Python 程序设计 · python.pdf · 第 2 页"
+      ],
+      "cited": true,
+      "answer": "课件原文：\n\n> 把字符串转整数的操作放进 try，精确捕获  \nValueError。\n\n来源：Python 程序设计 · python.pdf · 第 2 页"
+    },
+    {
+      "point": "python.functions",
+      "question": "yield 返回后会怎样？",
+      "sources": [
+        "Python 程序设计 · python.pdf · 第 3 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "sql.ownership",
+      "question": "参数化查询如何限制记录归属？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 1 页",
+        "关系数据库与 SQL · sql.pdf · 第 2 页",
+        "关系数据库与 SQL · sql.pdf · 第 4 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "sql.join",
+      "question": "LEFT JOIN 没有匹配时会怎样？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 2 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "sql.index",
+      "question": "为什么索引没有加速慢查询？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 3 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "sql.transaction",
+      "question": "事务隔离怎么避免脏读？",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 4 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "sql.normalization",
+      "question": "第三范式和传递依赖的关系",
+      "sources": [
+        "关系数据库与 SQL · sql.pdf · 第 5 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "http.rest",
+      "question": "REST API 接口如何设计？",
+      "sources": [
+        "Web 与网络应用 · http.pptx · 第 1 页"
+      ],
+      "cited": true,
+      "answer": "课件原文：\n\n> 设计应用程序接口 API 时，可以把  \n某张借单的到期提醒看作有独立地址的资源。\n\n来源：Web 与网络应用 · http.pptx · 第 1 页"
+    },
+    {
+      "point": "http.async",
+      "question": "请求超时应该怎么重试？",
+      "sources": [
+        "Web 与网络应用 · http.pptx · 第 2 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "ml.svm",
+      "question": "SVM 里的支持向量是什么？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 1 页"
+      ],
+      "cited": true,
+      "answer": "课件原文：\n\n> 贴着间隔边界的样本称为支持向量。\n\n来源：机器学习基础 · ml.pdf · 第 1 页"
+    },
+    {
+      "point": "ml.evaluation",
+      "question": "精确率和召回率有什么区别？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 2 页"
+      ],
+      "cited": true,
+      "answer": "课件原文：\n\n> Classification: precision, recall and F1  \n概念  \n先说清哪一类是正类  \n把“逾期”定义为正类。\n\n来源：机器学习基础 · ml.pdf · 第 2 页"
+    },
+    {
+      "point": "ml.overfit",
+      "question": "交叉验证能解决过拟合吗？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 3 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "ml.regression",
+      "question": "梯度下降如何优化均方误差？",
+      "sources": [
+        "机器学习基础 · ml.pdf · 第 4 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "data.cleaning",
+      "question": "如何处理缺失值与重复行？",
+      "sources": [
+        "数据分析与可视化 · data.pdf · 第 1 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    },
+    {
+      "point": "data.visualization",
+      "question": "什么时候用折线图展示趋势？",
+      "sources": [
+        "数据分析与可视化 · data.pdf · 第 2 页",
+        "数据分析与可视化 · data.pdf · 第 1 页"
+      ],
+      "cited": false,
+      "answer": "当前课件资料中没有足够依据回答这个问题。请补充相关资料或换一个具体问题。"
+    }
+  ]
+}

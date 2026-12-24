@@ -1,0 +1,917 @@
+{
+  "scope": "自编开发回归；题目、作答及预期均由开发者编写。无独立双人评分，未验证盲评一致率和真实迁移率。",
+  "sha256": {
+    "resources/cases.json": "30320dc4b01097f2245ac5aff0dc34889cef6b82336d3180c888671c525568bf",
+    "xuntu/engine/cases.py": "7f2ab1b22922d4bfc59cc918afc5d7e081e5109291c8ca943895f3cbec7b9343",
+    "tools/cases_eval.py": "907977931ddf62212a7594a0c41acf6661c97b9ebb1fb1dc9f2f574020b8d492"
+  },
+  "roles": {
+    "data": 8,
+    "backend": 8,
+    "ml": 8
+  },
+  "questions": 72,
+  "followups": 144,
+  "transfers": 24,
+  "experiments": {
+    "conversion": "SQLite 实算｜日期均取零点。A：甲在注册时和 5 天后各付一次，乙无单，丙恰满 7 天支付；B：丁只有未付单。\n① 明细 LEFT JOIN 后 5 行 → WHERE 已支付剩 3 行（乙、丁消失）→ 限窗口剩 2 行，去重仅 1 人。\n② 支付与时间条件移到 ON：paid_at >= registered AND paid_at < date(registered, '+7 days')。\n③ 按渠道算 1.0 * COUNT(DISTINCT o.user_id) / COUNT(DISTINCT u.id)，与按订单笔数算的结果对照。\n渠道 A：1/3 = 33.33%，不是 2/3。\n渠道 B：0/1 = 0.00%，保留零支付渠道。",
+    "fanout": "SQLite｜同单两件各 20，退款 1、2、3。直接连接 6 行，实收误算 108；SUM(DISTINCT price) 只剩 20；分别汇总实收 34。\n东区按用户汇总交易额 100、100、90、80、70、70、60。并列第五全留 RANK：6 人；加用户号打破平局 ROW_NUMBER：5 人；前五档 DENSE_RANK：7 人。",
+    "missing": "时长 ['0', '8', '', 'ERR', '4']，合法零保留。有效 3/5，缺失率 40%。有效均值 4；缺失填零后 2.4。",
+    "weighted": "上期：甲 72/90=80%，乙 2/10=20%，合计 74%。\n本期：甲 9/10=90%，乙 27/90=30%，合计 36%。\n固定上期分母权重，本期为 84%。组内都上升，总体却因乙的权重上升而下降。",
+    "idempotency": "本地状态模拟｜重复设置 enabled=true：响应 [201, 204]，最终 True。从关闭开始重复翻转：[True, False]。比较的是重复操作对资源的影响。",
+    "retry": "预算模拟｜总时限 1000 ms，首次耗时 600 ms，假设已确认可重试。\n拟退避 150 ms → 剩 250 ms，重试需 200 ms：可完成。\n拟退避 300 ms → 剩 100 ms，重试需 200 ms：来不及。\n拟退避 450 ms → 剩 0 ms，重试需 200 ms：应停止。",
+    "stock": "SQLite 顺序重放（不模拟锁等待）｜初始余量 1，先让一次写票失败，再来两次预订。\n空姓名：更新 1 行，写票失败，回滚。余量 1，票数 0。\n甲：更新 1 行，提交。余量 0，票数 1。\n乙：更新 0 行，不出票。余量 0，票数 1。",
+    "index": "SQLite｜1000 行，查 owner=2、时间 [100,200)。\n建索引前：SCAN log，命中 10 行。\n建索引后：SEARCH log USING COVERING INDEX ix_owner_ts (owner=? AND ts>? AND ts<?)，命中 10 行。",
+    "threshold": "自编二分类分数（非循图实测）｜正例 0.9、0.8、0.55；负例 0.65、0.5、0.1，分数 ≥ 阈值则接收。\n阈值 0.7：漏报 1，误报 0。\n阈值 0.5：漏报 0，误报 2。",
+    "metrics": "真实 [1, 1, 1, 0, 0, 0, 0, 0, 0, 0]\n预测 [1, 1, 0, 1, 1, 0, 0, 0, 0, 0]\nTP=2，FP=2，FN=1。精确率 2/4=50.0%，召回率 2/3=66.7%，F1=57.1%。全判负的准确率仍为 70%，召回率为 0。",
+    "leakage": "训练数据 [2, 4, None]，训练均值 3。仅改动验证数据：\n验证值 6 → 全量填补值 4，仅用训练折仍是 3。\n验证值 60 → 全量填补值 22，仅用训练折仍是 3。",
+    "gradient": "单样本 x=2、y=6，预测 wx。初始 w=1，平方损失 16，梯度 -16。\n学习率 0.1 → w=2.6，损失 0.64。\n学习率 0.25 → w=5，损失 16。\n学习率 0.5 → w=9，损失 144。"
+  },
+  "counts": {
+    "全部": {
+      "match": 84,
+      "total": 84,
+      "uncertain": 4,
+      "wrong_pass": 0
+    },
+    "完整": {
+      "match": 24,
+      "total": 24,
+      "uncertain": 0,
+      "wrong_pass": 0
+    },
+    "说反": {
+      "match": 24,
+      "total": 24,
+      "uncertain": 0,
+      "wrong_pass": 0
+    },
+    "复测": {
+      "match": 24,
+      "total": 24,
+      "uncertain": 0,
+      "wrong_pass": 0
+    },
+    "补充": {
+      "match": 12,
+      "total": 12,
+      "uncertain": 4,
+      "wrong_pass": 0
+    }
+  },
+  "failures": [],
+  "results": [
+    {
+      "id": "conversion",
+      "group": "完整",
+      "answer": "没付钱的人也要算在分母里，付了好几笔也只记一个人，注册那刻算，满七天就不算了。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "说反",
+      "answer": "用 LEFT JOIN 保留全部用户，在 WHERE 里筛已支付订单，COUNT(订单号) 就是付费人数。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [
+        "时间窗"
+      ],
+      "mistakes": [
+        "口径：分母",
+        "口径：去重"
+      ]
+    },
+    {
+      "id": "conversion",
+      "group": "复测",
+      "answer": "每班全体学生作分母，按学号取首次提交，从发布开始算，满48小时就不算。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "fanout",
+      "group": "完整",
+      "answer": "两边明细会组合成多行，重复累计。两张明细分别按订单号汇总，再从订单表左连接。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "fanout",
+      "group": "说反",
+      "answer": "会重复，所以按金额去重就行，最后左连接。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "口径：先聚合后连接"
+      ]
+    },
+    {
+      "id": "fanout",
+      "group": "复测",
+      "answer": "行李和餐食会交叉重复，先分别按航班求和，航班表左连两个结果。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "versions",
+      "group": "完整",
+      "answer": "按商品编码分组，按生效时间和修订号升序排序，取末行。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "versions",
+      "group": "说反",
+      "answer": "按商品编码去重，直接按到达顺序选最后一条，不看生效时间。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [
+        "同刻裁决"
+      ],
+      "mistakes": [
+        "概念：业务时间"
+      ]
+    },
+    {
+      "id": "versions",
+      "group": "复测",
+      "answer": "按报名号分组，按发布时间升序，同一时间选批次号最大的。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "missing",
+      "group": "完整",
+      "answer": "坏值转成缺失，保留真正的零，用有效个数做分母，同时报缺失率。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "missing",
+      "group": "说反",
+      "answer": "未知填零，分母用总行数，报告缺失率。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：标记未知",
+        "口径：有效分母"
+      ]
+    },
+    {
+      "id": "missing",
+      "group": "复测",
+      "answer": "缺测标为缺失，只统计有成绩学生的均值，说明缺测集中在受伤学生，存在偏差。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "weighted",
+      "group": "完整",
+      "answer": "总成功数除以总人数，分母不同不能简单平均。用固定权重重算排查流量转移。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "weighted",
+      "group": "说反",
+      "answer": "样本量不同也可以简单平均，权重不影响结果。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "口径：合并分子分母",
+        "边界：结构变化"
+      ]
+    },
+    {
+      "id": "weighted",
+      "group": "复测",
+      "answer": "按参考人次加权，各院人数不等，低通过率学院占比上升就可能反转，固定构成验证。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "ordered",
+      "group": "完整",
+      "answer": "按用户 ID 用集合判重，没见过才追加到列表，保持原来的顺序。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "ordered",
+      "group": "说反",
+      "answer": "按用户ID，直接 list(set(ids))，集合可以保序。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：成员判断",
+        "边界：顺序保证"
+      ]
+    },
+    {
+      "id": "ordered",
+      "group": "复测",
+      "answer": "拿曲目编号查 seen，没见过就加入集合并追加到列表，保持原序。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "retention",
+      "group": "完整",
+      "answer": "按首次使用日分组，以首日人数为分母，次日回访按人去重，今天新增的先标待观察。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "retention",
+      "group": "说反",
+      "answer": "按首次使用日分组，但分子用次日全部活跃，今天没满一天就记为零。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：次日交集",
+        "边界：观察未满"
+      ]
+    },
+    {
+      "id": "retention",
+      "group": "复测",
+      "answer": "按首次借阅日分组，找下一自然日再借的读者去重，没到闭馆的队列待观察。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "trend",
+      "group": "完整",
+      "answer": "画折线图，没数据处断开，横轴标小时，纵轴注明单位毫秒。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "trend",
+      "group": "说反",
+      "answer": "用折线图，缺报直接补零，纵轴写单位。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "边界：缺口语义"
+      ]
+    },
+    {
+      "id": "trend",
+      "group": "复测",
+      "answer": "按天画折线，坏掉那天留空，纵轴标摄氏度。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "idempotency",
+      "group": "完整",
+      "answer": "固定订阅地址 PUT 设为开启，重复请求结果一样，状态码不必相同。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "idempotency",
+      "group": "说反",
+      "answer": "PUT 设为开启，重复效果相同，但状态码必须相同才幂等。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "边界：响应差异"
+      ]
+    },
+    {
+      "id": "idempotency",
+      "group": "复测",
+      "answer": "对这本书的书签地址 PUT 页码，重发两次页码不变，响应可以不同。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "retry",
+      "group": "完整",
+      "answer": "先查询原请求状态，支持幂等键才重发，按剩余预算设置超时，有限次指数退避加抖动。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "retry",
+      "group": "说反",
+      "answer": "超时说明没执行，直接重发，设置总预算并指数退避。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：重复副作用"
+      ]
+    },
+    {
+      "id": "retry",
+      "group": "复测",
+      "answer": "先查是否送达，复用幂等键，按总截止时间算余量，随机退避且限制次数。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "stock",
+      "group": "完整",
+      "answer": "同一事务里条件更新，余量>0才扣，影响一行才出票，写票失败回滚。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "stock",
+      "group": "说反",
+      "answer": "先查库存再无条件扣减，检查影响行数，失败回滚。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：条件更新"
+      ]
+    },
+    {
+      "id": "stock",
+      "group": "复测",
+      "answer": "原子扣减设备余量，检查 rowcount 等于一再写预约，失败就回滚。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "index",
+      "group": "完整",
+      "answer": "先固定用户再按时间范围扫描，用 EXPLAIN 看计划，代价是额外空间和写入维护。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "index",
+      "group": "说反",
+      "answer": "先放范围列再放等值列，用 EXPLAIN 查看，建索引没有成本。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：等值前缀",
+        "边界：维护成本"
+      ]
+    },
+    {
+      "id": "index",
+      "group": "复测",
+      "answer": "作者编号在前，出版年份在后，看执行计划，还要考虑写入成本。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "ownership",
+      "group": "完整",
+      "answer": "从登录会话取当前用户，在 WHERE 限制记录号和 owner_id，使用占位符绑定值。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "ownership",
+      "group": "说反",
+      "answer": "使用客户端传的用户ID，查询匹配 owner_id 并做参数绑定。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：身份来源"
+      ]
+    },
+    {
+      "id": "ownership",
+      "group": "复测",
+      "answer": "从 session 取身份，更新时同时校验所有者和收藏夹号，用参数化查询。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "concurrency",
+      "group": "完整",
+      "answer": "非阻塞客户端 await，用 gather 并发执行，用信号量限制在途请求数。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "concurrency",
+      "group": "说反",
+      "answer": "在协程里直接 time.sleep 就能让出执行权，用 gather 配合信号量。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：让出执行权"
+      ]
+    },
+    {
+      "id": "concurrency",
+      "group": "复测",
+      "answer": "await 非阻塞读取，创建多个协程任务，用固定数量的消费者控制并发。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "stream",
+      "group": "完整",
+      "answer": "用 yield 逐条返回，next 从暂停点继续，一遍遍历同时统计两项。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "stream",
+      "group": "说反",
+      "answer": "用 yield 逐条返回，next 每次从头开始，一次遍历就好。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：恢复位置"
+      ]
+    },
+    {
+      "id": "stream",
+      "group": "复测",
+      "answer": "用 yield 返回异常行，保存当前位置，接着往下读，同时记录首条并累加计数。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "exceptions",
+      "group": "完整",
+      "answer": "int 转换捕获 ValueError，成功后检查范围，其他异常继续上抛。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "exceptions",
+      "group": "说反",
+      "answer": "检查范围，但转换只处理 TypeError，其他异常上抛。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：转换异常"
+      ]
+    },
+    {
+      "id": "exceptions",
+      "group": "复测",
+      "answer": "非数字捕获 ValueError，负数拒绝，下游异常交给上层。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "threshold",
+      "group": "完整",
+      "answer": "门槛低了能放行更多，漏检可能减少，但误推可能增加。验证集调门槛，再拿独立测试集核对。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "threshold",
+      "group": "说反",
+      "answer": "降低阈值后召回提高，误报一定减少，在开发集选阈值。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "边界：误推代价"
+      ]
+    },
+    {
+      "id": "threshold",
+      "group": "复测",
+      "answer": "调低线会减少漏报，但误报也可能变多。用验证集选报警线，再用独立测试批次复核。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "metrics",
+      "group": "完整",
+      "answer": "精确率=TP/(TP+FP)，召回率=TP/(TP+FN)，怕漏报就优先召回。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "metrics",
+      "group": "说反",
+      "answer": "精确率=TP/(TP+FN)，召回率=TP/(TP+FP)，漏报贵时看召回。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "口径：精确率",
+        "口径：召回率"
+      ]
+    },
+    {
+      "id": "metrics",
+      "group": "复测",
+      "answer": "查准率看标记的邮件中有多少广告，查全率看真实广告中抓到多少，怕误拦就优先查准。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "leakage",
+      "group": "完整",
+      "answer": "先划分数据，只在训练折拟合，验证集只 transform，不能用所有样本求均值。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "leakage",
+      "group": "说反",
+      "answer": "先用全量数据拟合再划分，验证集只 transform，所以没有泄漏。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：划分顺序",
+        "口径：训练拟合"
+      ]
+    },
+    {
+      "id": "leakage",
+      "group": "复测",
+      "answer": "先切分，只用训练集算中位数，评估集复用相同中位数。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "group_split",
+      "group": "完整",
+      "answer": "随机会高估分数，按读者ID分组，检查各折的训练与验证ID交集为空。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "group_split",
+      "group": "说反",
+      "answer": "随机拆行就够，按样本行分组，两边没有重复行就行。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：同源风险",
+        "口径：分组单位"
+      ]
+    },
+    {
+      "id": "group_split",
+      "group": "复测",
+      "answer": "防止同源泄漏，按说话人分组，逐折确认两边说话人没有交集。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "overfit",
+      "group": "完整",
+      "answer": "训练好新样本差是过拟合迹象，限制树深，用交叉验证选参数。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "overfit",
+      "group": "说反",
+      "answer": "这是欠拟合，应该增加深度，用验证集选。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：泛化差距",
+        "边界：限制复杂度"
+      ]
+    },
+    {
+      "id": "overfit",
+      "group": "复测",
+      "answer": "明显过拟合，降低阶数，根据验证误差选择，再拿独立测试集看表现。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "temporal",
+      "group": "完整",
+      "answer": "只用预测时可见特征，按时间划分，过去训练未来验证，剔除未成熟标签。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "temporal",
+      "group": "说反",
+      "answer": "用预测时可见信息，但直接随机打散，等标签成熟。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "口径：时间外验证"
+      ]
+    },
+    {
+      "id": "temporal",
+      "group": "复测",
+      "answer": "去掉补录考勤，按时间滚动验证，训练只纳入标签完整的历史学期。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "svm",
+      "group": "完整",
+      "answer": "允许部分点进入间隔带，C越大惩罚越重，按交叉验证结果选值。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "svm",
+      "group": "说反",
+      "answer": "允许错分，C越大惩罚越小，用验证集选。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "口径：C 的方向"
+      ]
+    },
+    {
+      "id": "svm",
+      "group": "复测",
+      "answer": "可以让少量点越过边界，减小C更宽容，以交叉验证为准。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "gradient",
+      "group": "完整",
+      "answer": "沿负梯度走，梯度为负就增大参数。步长大可能发散，对比更新前后损失。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "gradient",
+      "group": "说反",
+      "answer": "梯度为负就减小参数，学习率太大会发散，比较损失。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "概念：更新方向"
+      ]
+    },
+    {
+      "id": "gradient",
+      "group": "复测",
+      "answer": "导数为正时偏置减小，步长太大可能振荡，看损失曲线。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "支付条件放在 ON，保留所有注册用户。",
+      "expected": "partial",
+      "actual": "partial",
+      "missing": [
+        "去重",
+        "时间窗"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "同一个人买几次都只算一个。",
+      "expected": "partial",
+      "actual": "partial",
+      "missing": [
+        "分母",
+        "时间窗"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "LEFT JOIN、COUNT、WHERE、DISTINCT，是这么用吗？",
+      "expected": "uncertain",
+      "actual": "uncertain",
+      "missing": [
+        "分母",
+        "去重",
+        "时间窗"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "SQL、分母、去重、时间窗。",
+      "expected": "uncertain",
+      "actual": "uncertain",
+      "missing": [
+        "分母",
+        "去重",
+        "时间窗"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "按渠道从每个注册用户出发，用 EXISTS 判断有无支付，区间为 [注册, 注册+7天)。",
+      "expected": "pass",
+      "actual": "pass",
+      "missing": [],
+      "mistakes": []
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "全部注册用户做分母，付费用户去重，满7天也计入。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "边界：时间窗"
+      ]
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "保留全部用户，按支付用户去重，支付时间 >= 注册时间且 <= 注册时间+7天。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "边界：时间窗"
+      ]
+    },
+    {
+      "id": "conversion",
+      "group": "补充",
+      "answer": "全体注册用户作分母，不用按用户去重，左闭右开。",
+      "expected": "incorrect",
+      "actual": "incorrect",
+      "missing": [],
+      "mistakes": [
+        "口径：去重"
+      ]
+    },
+    {
+      "id": "threshold",
+      "group": "补充",
+      "answer": "少拦一些就可能放进更多无关回答，误推风险变大。",
+      "expected": "partial",
+      "actual": "partial",
+      "missing": [
+        "召回方向",
+        "评测隔离"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "threshold",
+      "group": "补充",
+      "answer": "召回率、误报率、阈值。",
+      "expected": "uncertain",
+      "actual": "uncertain",
+      "missing": [
+        "召回方向",
+        "误推代价",
+        "评测隔离"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "stock",
+      "group": "补充",
+      "answer": "写入失败就回滚。",
+      "expected": "partial",
+      "actual": "partial",
+      "missing": [
+        "条件更新",
+        "写入门槛"
+      ],
+      "mistakes": []
+    },
+    {
+      "id": "idempotency",
+      "group": "补充",
+      "answer": "我还不清楚。",
+      "expected": "uncertain",
+      "actual": "uncertain",
+      "missing": [
+        "目标状态",
+        "重复效果",
+        "响应差异"
+      ],
+      "mistakes": []
+    }
+  ]
+}
