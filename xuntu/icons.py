@@ -35,6 +35,7 @@ PATHS.update({
     'lock': '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/>',
 })
 PATHS.update(compass=PATHS['coach'], book=PATHS['learning'])
+PATHS['progress'] = '<path d="M4 20V4M4 20h17M7 15l4-5 4 2 5-7"/><circle cx="11" cy="10" r="1"/><circle cx="15" cy="12" r="1"/>'
 
 
 def _pixmap(name, color):

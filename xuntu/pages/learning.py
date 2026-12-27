@@ -70,6 +70,11 @@ class LearningPage(Page):
         self.retrieve.setIcon(glyph("search"))
         point_row.addWidget(label("知识点", "smallMuted", False))
         point_row.addWidget(self.point_selector, 1)
+        self.scope = QComboBox()
+        for title, key in (('当前知识点', 'point'), ('当前课程', 'course'), ('全部课程', 'all')):
+            self.scope.addItem(title, key)
+        self.scope.setToolTip('检索与问答使用所选范围；无结果时可以手动扩大范围。')
+        point_row.addWidget(self.scope)
         point_row.addWidget(self.retrieve)
 
         self.split = QSplitter()
@@ -156,6 +161,7 @@ class LearningPage(Page):
         self.practice = button("面试练习", lambda: self.go("interview", {"new": True}))
         self.practice.setObjectName("textButton")
         self.actions.addWidget(self.practice)
+        self.actions.addWidget(button('核验与成长', lambda: self.go('progress', {'audit': True})))
         self.actions.addStretch()
         self.actions.addWidget(self.generate)
         self.actions.addWidget(self.complete)
@@ -410,7 +416,10 @@ class LearningPage(Page):
     def retrieve_materials(self):
         point_id = self.point_selector.currentData()
         if point_id:
-            self.start_request(lambda: self.service.search_materials(point_id), self.materials_ready, "正在检索知识点资料…")
+            query = self.question.toPlainText().strip() or self.point_selector.currentText()
+            scope, course_id = self.scope.currentData(), self.selected
+            self.start_request(lambda: self.service.search_knowledge(query, scope=scope, course_id=course_id, point_id=point_id),
+                               self.materials_ready, '正在按所选范围召回原页并筛选片段…')
 
     def materials_ready(self, result):
         self.empty_state.hide()
@@ -425,7 +434,7 @@ class LearningPage(Page):
             self.materials_browser.setPlainText("暂无相关资料。请尝试其他知识点，或联系管理员补充课件。")
             feedback(self.feedback, "检索已完成，但没有匹配资料。")
             return
-        sections = []
+        sections = [f"<p class='source'>检索范围：{text_html(result.get('scope', 'point'))} · 来源编号和页码由本地管理</p>"]
         for i, material in enumerate(materials, 1):
             score = material.get("similarity")
             match = f"　匹配度：{score:.3f}" if isinstance(score, (int, float)) else ""
@@ -439,6 +448,9 @@ class LearningPage(Page):
             sections.append(f"<h2>{i}. {text_html(material['title'])}</h2>"
                             f"<p class='source'>来源：{text_html(material['source'])}{match}{link}</p>"
                             f"<p>{text_html(material['content'])}</p>")
+            for chunk in material.get('chunks', []):
+                sections.append(f"<p class='source'>片段 {text_html(chunk['id'])} · 原文偏移 {chunk['start']}–{chunk['end']}"
+                                f" · SHA-256 {chunk['sha256'][:12]}</p><blockquote>{text_html(chunk['content'])}</blockquote>")
         self.materials_browser.setHtml("<hr>".join(sections))
         feedback(self.feedback, f"已找到 {len(materials)} 份资料。", "success")
 
@@ -511,7 +523,7 @@ class LearningPage(Page):
             return
 
         def ask():
-            answer = self.service.ask_question(course_id, point_id, question)
+            answer = self.service.ask_question(course_id, point_id, question, scope=scope)
             return answer
 
         def answered(answer):
@@ -523,7 +535,8 @@ class LearningPage(Page):
             self.feedback.clear()
             self.question.setFocus()
 
-        self.start_request(ask, answered, "正在根据课件查找答案…")
+        scope = self.scope.currentData()
+        self.start_request(ask, answered, f'正在根据课件查找答案 · 范围：{self.scope.currentText()}…')
 
     def complete_course(self):
         if not self.selected or self.task.busy:

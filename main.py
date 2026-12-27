@@ -1,8 +1,10 @@
 """循图桌面端及资源管理入口。用 python main.py --help 查看参数。"""
 import argparse
+from contextlib import ExitStack
 from dataclasses import replace
 from getpass import getpass
 import importlib
+import logging
 from pathlib import Path
 import sqlite3
 import sys
@@ -64,9 +66,12 @@ def launch(args):
             BusinessGateway(modules)
         except Exception as exc:
             raise ValueError('无法载入指定业务工厂，请检查 --backend。') from exc
-    with TemporaryDirectory(prefix='coursemap_') as directory:
+    with TemporaryDirectory(prefix='coursemap_') as directory, ExitStack() as cleanup:
         path = Path(directory) / 'temporary.sqlite3' if args.demo or args.check or args.check_gui else args.db.expanduser().resolve()
-        enable_logging(path.parent)
+        log_handler = enable_logging(path.parent)
+        # Release the log before TemporaryDirectory removes it on Windows.
+        cleanup.callback(log_handler.close)
+        cleanup.callback(logging.getLogger('xuntu').removeHandler, log_handler)
         service = ApplicationService(path, demo=args.demo or args.check or args.check_gui, modules=modules,
                                      settings=settings, config_path=args.config)
         if args.check:
@@ -114,7 +119,8 @@ def launch(args):
             if input('资料将保存在本机并向课程用户开放。确认有权使用并导入？[y/N] ').strip().lower() != 'y':
                 print('未导入。')
                 return 0
-            print('已处理课程：', ', '.join(service.import_courses(args.import_courses)))
+            note = input('请填写资料来源及共享授权说明：').strip()
+            print('已处理课程：', ', '.join(service.import_courses(args.import_courses, authorization=note)))
             return 0
         from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QApplication

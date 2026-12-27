@@ -145,6 +145,9 @@ class Coach:
         stored = coach_store.load(self.service, job_id)
         state = deepcopy(stored)
         profile = planning.profile(job['title'] + '\n' + job['description'])
+        overview = self.service.learning_overview()
+        profile['external_states'] = {p['id']: {'state': p['state'], 'reason': p['reason']}
+                                      for p in overview['points']}
         levels = {'required': '必需', 'preferred': '加分', 'mentioned': '了解'}
         profile['reviews'] = {p['id']: levels[p['requirement_level']] for p in job['knowledge_points'] if p.get('review_reason')}
         role = role or state.get('role') or profile['role']
@@ -167,8 +170,8 @@ class Coach:
         return {'job_id': job_id, 'state': state, 'stored': stored, 'profile': profile, 'plan': plan,
                 'available': [c['id'] for c in bank]}
 
-    def save(self, view):
-        coach_store.save(self.service, view['job_id'], view['state'], expected=view['stored'])
+    def save(self, view, *, audit=None):
+        coach_store.save(self.service, view['job_id'], view['state'], expected=view['stored'], audit=audit)
         view['stored'] = deepcopy(view['state'])
 
     def defer(self, view, cid):
@@ -278,11 +281,28 @@ class Coach:
             if name not in agent['details']:
                 agent['details'][name] = tools[name].call()[1]
                 agent['trace'].append('本地补查：' + tools[name].name)
+        tutor = self.service.ai
+        ai_feedback = ''
+        if tutor:
+            from .engine.cloud import ERRORS
+            try:
+                review = tutor.review(turns=[{'question': item['question'], 'answer': answer}],
+                    rubric=diag['feedback'] + '\n' + str(case['lesson']) + '\n' + agent['details'].get('course', ''),
+                    timeout=self.service.settings.timeout)
+                ai_feedback = '\n\n' + review['markdown']
+                agent['suggestion'] = review['followup']
+                agent['details']['ai_feedback'] = review['markdown']
+                agent['raw_outputs'] = tutor.outputs()
+                agent['trace'].append('AI 阅读回答并点评')
+                agent['mode'] = tutor.label
+            except ERRORS:
+                ai_feedback = '\n\n云端点评未完成，本次保留本地反馈。'
+                agent['fallback'] = True
         today = date.today()
         due, streak = _result_date(history, today, item['stage'], diag['status'])
         return {**item, 'answer': answer, 'date': today.isoformat(), 'due': due, 'streak': streak,
                 'minutes': 0 if item['stage'] == 'retry' else min(state['minutes'], 10),
-                'status': diag['status'], 'feedback': re.split(r'\n(?:配套|相关)课件：', diag['feedback'], 1)[0], 'mistakes': diag['mistakes'],
+                'status': diag['status'], 'feedback': re.split(r'\n(?:配套|相关)课件：', diag['feedback'], 1)[0] + ai_feedback, 'mistakes': diag['mistakes'],
                 'lesson': case['lesson'], 'rubric_version': case['version'], 'agent': agent, 'reference': case['reference'], 'pack': self.version}
 
     def record(self, view, result):
@@ -294,7 +314,7 @@ class Coach:
         session.update(index=session['index'] + 1, draft='')
         if session['index'] == len(session['queue']):
             del view['state']['session']
-        self.save(view)
+        self.save(view, audit=result)
 
     def end(self, view):
         state = view['state']
@@ -314,6 +334,10 @@ class Coach:
         if not 1 <= len(question) <= 500:
             raise ValueError('请输入 1～500 字问题。')
         pages = self.service.gateway.search(question, [], self.service.list_courses())
+        if self.service.ai:
+            answer = self.service.gateway.answer(self.service.get_job(job_id), {}, pages, question, [])
+            self._current(job_id)
+            return answer
         options, evidence, tools = {}, {}, {}
         for index, page in enumerate(pages[:3]):
             result = LearningGenerator().answer(job={}, knowledge_point={}, materials=[page], question=question,

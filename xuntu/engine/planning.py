@@ -474,6 +474,13 @@ def _task(case, profile, targets, last, seen_transfer, today):
         reason = _history_reason(last, seen_transfer)
     else:
         reason = '未诊断，先做短诊断'
+        external = profile.get('external_states', {}).get(point, {})
+        if external.get('state') == '薄弱':
+            priority, weakness = 0, 0
+            reason = '普通面试/统一档案发现薄弱项，先核对原页并做情境诊断'
+        elif external.get('state') == '待复测':
+            priority = 1
+            reason = '普通面试/统一档案提示待复测；首次情境练习不算跨日独立通过'
         if review in _REVIEW_TIER:
             tier = _REVIEW_TIER[review]
             reason += '；按个人复核排序：' + review

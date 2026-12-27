@@ -326,6 +326,14 @@ class JobPage(Page):
             parts.append("<h2>岗位职责</h2>")
             for i, duty in enumerate(duties, 1):
                 parts.append(f"<p>{i}. {text_html(duty)}</p>")
+        if job.get('bias_notice'):
+            parts.append(f"<p class='source'>{text_html(job['bias_notice'])}</p>")
+        if job.get('ai_explanation'):
+            parts.append('<h2>AI 岗位解读</h2>')
+            parts.append(f"<p>{text_html(job['ai_explanation'])}</p>")
+            parts.append(f"<p class='source'>模型：{text_html(job.get('ai_model', ''))}</p>")
+        elif job.get('ai_status') == 'fallback':
+            parts.append('<p class="source">云端解读未完成，已保留本地岗位分析。</p>')
         self.result.setHtml("".join(parts))
 
     def reset_session(self):

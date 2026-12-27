@@ -93,7 +93,7 @@ def reserved_transfers(service, job_id: str) -> set[str]:
     return reserved
 
 
-def save(service, job_id: str, state: dict, *, expected: dict | None = None) -> None:
+def save(service, job_id: str, state: dict, *, expected: dict | None = None, audit=None) -> None:
     """指定 expected 时，在写锁内比较原快照，避免覆盖其他窗口的新进度。"""
     stamp = service._stamp()
     if expected is not None and not isinstance(expected, dict):
@@ -111,6 +111,15 @@ def save(service, job_id: str, state: dict, *, expected: dict | None = None) -> 
                         ON CONFLICT(user_id, job_id) DO UPDATE SET
                         state_json=excluded.state_json, updated_at=excluded.updated_at''',
                      (uid, job_id, payload, utc_now()))
+        if audit is not None:
+            from . import review_service
+            agent = audit.get('agent', {})
+            review_service.create(conn, uid, job_id, '', '情境面试点评',
+                {'markdown': audit['feedback'], 'raw_outputs': agent.get('raw_outputs', [])},
+                [{'source': '题目与已提交回答', 'content': audit['question'] + '\n' + audit['answer']},
+                 {'source': '本地课件核对', 'content': str(agent.get('details', {}).get('course', ''))}],
+                getattr(service, 'execution_mode', '本地规则'))
+            service._sync_attempts(conn, uid, service._job(conn, uid))
 
 
 def clear(service, job_id: str) -> None:

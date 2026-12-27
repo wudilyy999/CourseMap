@@ -16,6 +16,37 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE
 from .topics import COURSES, TOPICS
 
 
+def page_chunks(material, limit=900):
+    """按自然段/行切块并保留原始字符偏移，永不改写引用文本。"""
+    from hashlib import sha256
+    text = material['content']
+    spans, start = [], 0
+    while start < len(text):
+        end = min(len(text), start + limit)
+        if end < len(text):
+            cut = text.rfind('\n', start + limit // 2, end)
+            if cut > start:
+                end = cut + 1
+        value = text[start:end]
+        if value.strip():
+            spans.append({'id': material['id'] + f':chunk:{start}', 'start': start, 'end': end,
+                          'content': value, 'source': material['source'],
+                          'sha256': sha256(value.encode()).hexdigest()})
+        start = end
+    return spans
+
+
+def select_chunks(material, query, top_k=3):
+    """页级召回后在页内按查询词和改写词进行块级筛选。"""
+    terms = set(_terms(_normalize(query + ' ' + ' '.join(rewrite(query)))))
+    chunks = page_chunks(material)
+    for chunk in chunks:
+        tokens = set(_terms(_normalize(chunk['content'])))
+        chunk['matched_terms'] = sorted(terms & tokens)
+        chunk['score'] = len(terms & tokens) / max(1, len(terms))
+    return sorted(chunks, key=lambda c: (-c['score'], c['start']))[:top_k]
+
+
 _TAGS = {'python': 'Python', 'sql': 'SQL', 'http': 'HTTP', 'ml': '机器学习', 'data': '数据分析'}
 # 只有此格式的独立二级标题是页边界。来源和课程元数据均不进入检索向量。
 _PAGE = re.compile(r'^## 来源：([^/\r\n]+\.(?:pdf|pptx)) · 第 ([1-9][0-9]*) 页[ \t]*$', re.M | re.I)
@@ -65,7 +96,7 @@ def load_courses(root: Path) -> list[dict]:
                     or path.is_symlink() or not path.is_file()):
                 continue
             for number, text in enumerate(_read_pages(path), 1):
-                text = '  \n'.join(line.rstrip() for line in text.splitlines()).strip()
+                text = clean_page_text(text)
                 if text:
                     text = _PAGE.sub(r'> \g<0>', text)  # 课件里的同形标题只是引文
                     sections.append(f'## 来源：{path.name} · 第 {number} 页\n\n{text}')
@@ -74,6 +105,11 @@ def load_courses(root: Path) -> list[dict]:
                             'summary': f'{title} · {len(sections)} 页可检索课件',
                             'content': '\n\n'.join(sections), 'published': True})
     return courses
+
+
+def clean_page_text(text):
+    """解析与原件核验共用排版规范；Markdown 双空格换行不算正文差异。"""
+    return '  \n'.join(line.rstrip() for line in text.splitlines()).strip()
 
 
 def _materials(course):
@@ -90,7 +126,8 @@ def _materials(course):
         if body.strip():
             yield {'id': f'{course_id}:{quote(name, safe="")}:{number}', 'title': title,
                    'source': f'{title} · {name} · 第 {number} 页', 'course_id': course_id,
-                   'file_name': name, 'page_number': int(number), 'content': body.strip()}
+                   'file_name': name, 'page_number': int(number), 'content': body.strip(),
+                   'imported': name != f"{course_id}.{'pptx' if course_id == 'http' else 'pdf'}"}
 
 
 _HAN = r'[\u3400-\u9fff]'

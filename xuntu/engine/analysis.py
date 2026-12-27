@@ -199,4 +199,6 @@ class JobAnalyzer:
                             + (f"（原文：{p['evidence_quote']}）" if p['evidence_quote'] else '') for p in ordered)
         duties = _duties(description)
         check_time()
-        return {'summary': summary, 'skills': list(skills), 'knowledge_points': ordered, 'duties': duties}
+        return {'summary': summary, 'skills': list(skills), 'knowledge_points': ordered, 'duties': duties,
+                'bias_notice': ('JD 含年龄、性别、院校等非技术筛选条件；不用于知识点识别和学习排序，请人工审阅招聘条件。'
+                                if _BIAS.search(description) else '')}

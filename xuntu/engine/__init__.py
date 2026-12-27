@@ -9,7 +9,7 @@ def build_engine(settings, base):
     from .analysis import JobAnalyzer
     from .learning import LearningGenerator
     from .interview import InterviewEngine
-    from .provider import EnhancedGenerator, LocalModel
+    from .provider import LocalModel
 
     root = base / settings.course_root
     file = base / settings.training_file
@@ -25,10 +25,24 @@ def build_engine(settings, base):
     generator = LearningGenerator()
     interview = InterviewEngine()
     mode = 'real'
+    model_status = '未调用 LLM：本地 SVM、检索与规则可独立运行'
     if settings.provider != 'offline':
-        model = LocalModel(settings)
-        model.check()
-        generator = EnhancedGenerator(generator, model)
-        mode = settings.provider
-    modules = ModuleBundle(JobAnalyzer(classifier=classifier), Retriever(), generator, interview, interview, mode=mode)
+        import logging
+        try:
+            LocalModel(settings).check()
+        except ValueError:
+            model_status = '本机模型不可用，已回退离线；未下载或安装模型'
+            logging.getLogger('xuntu').warning('model.startup code=OFFLINE_FALLBACK')
+        else:
+            mode = settings.provider
+            model_status = '本机模型已连接；任务输出仍需独立校验'
+    analyzer, evaluator = JobAnalyzer(classifier=classifier), interview
+    if mode in ('local-api', 'ollama'):
+        from .cloud import CloudTutor, CloudLearning, CloudAnalyzer, CloudInterview
+        from .model_transport import LocalTransport
+        tutor = CloudTutor(LocalTransport(settings), settings.temperature)
+        generator = CloudLearning(generator, tutor)
+        analyzer = CloudAnalyzer(analyzer, tutor)
+        interview = evaluator = CloudInterview(interview, evaluator, tutor)
+    modules = ModuleBundle(analyzer, Retriever(), generator, interview, evaluator, mode=mode, model_status=model_status)
     return modules, catalog

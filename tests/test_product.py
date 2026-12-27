@@ -109,10 +109,10 @@ def test_import_permissions_unpublish_and_legacy_migration(service, tmp_path):
     (private / 'ml').mkdir(parents=True)
     shutil.copy(ROOT / 'resources/courses/ml/ml.pdf', private / 'ml/lecture.pdf')
     with pytest.raises(PermissionDenied):
-        s.import_courses(private)
+        s.import_courses(private, authorization="测试自编资料，获准在临时库共享")
     s.login('admin', 'Admin12345!')
-    s.import_courses(private)
-    s.import_courses(private)
+    s.import_courses(private, authorization="测试自编资料，获准在临时库共享")
+    s.import_courses(private, authorization="测试自编资料，获准在临时库共享")
     course = next(c for c in s.list_courses() if c['id'] == 'ml')
     assert course['content'].count('lecture.pdf · 第 1 页') == 1
     s.analyze_job('工程师', '熟悉 SVM')

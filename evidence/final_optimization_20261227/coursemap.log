@@ -1,0 +1,28 @@
+2026-12-27 16:45:30,406 analyzer.analyze_jd code=OK duration_ms=0.92
+2026-12-27 16:45:30,436 analyzer.analyze_jd code=OK duration_ms=0.30
+2026-12-27 16:45:30,436 analyzer.analyze_jd code=OK duration_ms=0.26
+2026-12-27 16:45:30,534 retriever.search code=OK duration_ms=17.13
+2026-12-27 16:45:30,625 retriever.search code=OK duration_ms=16.18
+2026-12-27 16:45:30,641 generator.answer code=OK duration_ms=0.34
+2026-12-27 16:45:31,040 retriever.search code=OK duration_ms=32.11
+2026-12-27 16:45:31,057 generator.answer code=OK duration_ms=0.34
+2026-12-27 16:45:31,334 interview.next_turn code=OK duration_ms=0.06
+2026-12-27 16:45:31,927 evaluator.evaluate code=OK duration_ms=0.65
+2026-12-27 16:45:32,006 retriever.search code=OK duration_ms=5.19
+2026-12-27 16:45:32,007 generator.generate code=OK duration_ms=0.33
+2026-12-27 16:45:32,018 interview.next_turn code=OK duration_ms=0.05
+2026-12-27 16:45:32,921 evaluator.evaluate code=OK duration_ms=0.22
+2026-12-27 16:45:33,690 model.course_qa code=ERROR duration_ms=0.00
+2026-12-27 16:45:33,690 model.course_qa code=OUTPUT_REJECTED attempt=1
+2026-12-27 16:45:33,690 model.course_qa code=OK duration_ms=0.00
+2026-12-27 16:45:33,690 model.lecture code=ERROR duration_ms=0.00
+2026-12-27 16:45:33,690 model.tutor code=FALLBACK
+2026-12-27 16:45:33,691 model.lecture code=ERROR duration_ms=0.00
+2026-12-27 16:45:33,691 model.tutor code=FALLBACK
+2026-12-27 16:45:33,738 model.startup code=OFFLINE_FALLBACK
+2026-12-27 16:45:35,569 retriever.search code=OK duration_ms=16.28
+2026-12-27 16:45:35,586 retriever.search code=OK duration_ms=15.41
+2026-12-27 16:45:35,603 retriever.search code=OK duration_ms=15.60
+2026-12-27 16:45:35,620 retriever.search code=OK duration_ms=15.19
+2026-12-27 16:45:35,627 retriever.search code=OK duration_ms=5.05
+2026-12-27 16:45:35,632 retriever.search code=OK duration_ms=3.53

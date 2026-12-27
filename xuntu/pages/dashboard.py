@@ -118,6 +118,7 @@ class DashboardPage(Page):
         self.actions.setSpacing(12)
         hero.addLayout(self.actions)
         hero.addStretch()
+        self.body.addWidget(button('查看知识地图、学习路线与核验记录  →', lambda: self.go('progress')))
         self.body.addWidget(self.banner, 2)
         self.first = self._first_steps()
         self.overview = self._overview()
@@ -260,11 +261,11 @@ class DashboardPage(Page):
         self.detail.setText(f"每日 {state.get('minutes', 30)} 分钟　·　已练 {len(last)} 个考点　·　待复测 {due} 项")
         self._actions(True, caption)
         records = s.own_learning()
-        available = {c['id'] for c in s.list_courses()}
+        available = {c['id'] for c in s.list_courses()} & set(job.get('course_ids', []))
         current = [r for r in records if r['job_id'] == job['id'] and r['course_id'] in available]
         done = len({r['course_id'] for r in current if r['status'] == '已完成'})
         self.progress.set_progress(done, len(available))
-        self.learning_summary.setText(f'已完成 {done} / {len(available)} 门可用课程' if available else '暂无已发布课程')
+        self.learning_summary.setText(f'阅读完成 {done} / {len(available)} 门岗位相关课程' if available else '暂无岗位相关已发布课程')
         interviews = [r for r in s.own_interviews() if r['status'] != '进行中']
         values = (len(records), sum(r['status'] == '已完成' for r in records), len(interviews))
         for widget, value in zip(self.metric_values, values):

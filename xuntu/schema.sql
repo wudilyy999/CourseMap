@@ -141,3 +141,56 @@ CREATE TABLE IF NOT EXISTS active_jobs (
     job_id TEXT NOT NULL,
     FOREIGN KEY(job_id, user_id) REFERENCES jobs(id, user_id) ON DELETE CASCADE
 );
+
+-- v3 学习闭环：原始事件不因人工修正而覆盖，状态由事件聚合得出。
+CREATE TABLE IF NOT EXISTS learning_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL,
+    job_id TEXT NOT NULL,
+    point_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    score REAL CHECK(score IS NULL OR score BETWEEN 0 AND 100),
+    payload_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(job_id, user_id) REFERENCES jobs(id, user_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS review_records (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL,
+    job_id TEXT NOT NULL,
+    point_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    mode TEXT NOT NULL,
+    original_text TEXT NOT NULL,
+    raw_json TEXT NOT NULL,
+    evidence_json TEXT NOT NULL,
+    verified_json TEXT NOT NULL,
+    revised_text TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '待核验',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(job_id, user_id) REFERENCES jobs(id, user_id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS review_steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id TEXT NOT NULL REFERENCES review_records(id) ON DELETE CASCADE,
+    action TEXT NOT NULL CHECK(action IN ('独立核验', '人工修正', '复核')),
+    before_text TEXT NOT NULL,
+    after_text TEXT NOT NULL,
+    note TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+-- 导入原件与授权说明纳入数据库备份；不依赖导入时的外部路径。
+CREATE TABLE IF NOT EXISTS document_sources (
+    id TEXT PRIMARY KEY NOT NULL,
+    course_id TEXT NOT NULL REFERENCES courses(id) ON DELETE RESTRICT,
+    file_name TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    original BLOB NOT NULL,
+    authorization TEXT NOT NULL,
+    imported_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    created_at TEXT NOT NULL,
+    UNIQUE(course_id, file_name)
+);

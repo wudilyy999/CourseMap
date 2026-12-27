@@ -2,7 +2,7 @@ from difflib import unified_diff
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QInputDialog, QFormLayout, QHBoxLayout,
                                QHeaderView, QLineEdit, QMessageBox, QPlainTextEdit, QTableWidgetItem,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -24,6 +24,7 @@ class AdminPage(Page):
         tools.addWidget(button("新增课程", lambda: self.edit_course(), True))
         self.check_button = button("校验并刷新", self.check_courses)
         tools.addWidget(self.check_button)
+        tools.addWidget(button('导入授权 PDF / PPTX', self.import_materials))
         tools.addStretch()
         tools.addWidget(label('撤回后停止检索，已保存的学习记录不变。', 'muted'))
         box.addLayout(tools)
@@ -41,7 +42,7 @@ class AdminPage(Page):
         box.setContentsMargins(22, 22, 22, 22)
         box.setSpacing(14)
         box.addWidget(label("整库备份", "sectionTitle"))
-        box.addWidget(label("备份包含所有账号、学习记录和课程历史版本（包括已撤回正文），不含原始文件。请妥善保管。"))
+        box.addWidget(label('备份包含所有账号、学习记录、课程历史、核验轨迹和已导入原件。内置课件随源码资源保存。请妥善保管。'))
         box.addWidget(label("选择新的 SQLite 文件，不会覆盖已有文件。恢复数据库需使用命令行。", "muted"))
         self.backup_button = self.file_button = button("备份数据库", lambda: save_file(self, backup=True), True)
         box.addWidget(self.backup_button, 0, Qt.AlignmentFlag.AlignLeft)
@@ -50,9 +51,44 @@ class AdminPage(Page):
         box.addWidget(self.file_feedback)
         box.addStretch()
         self.tabs.addTab(backup, "数据库备份")
+        logs = QWidget()
+        logbox = QVBoxLayout(logs)
+        self.logs = QPlainTextEdit()
+        self.logs.setReadOnly(True)
+        logtools = QHBoxLayout()
+        logtools.addWidget(button('刷新最近 200 行日志', self.refresh_logs))
+        logtools.addWidget(button('导出当前日志', self.export_logs))
+        logbox.addLayout(logtools)
+        logbox.addWidget(self.logs)
+        self.tabs.addTab(logs, '运行日志')
         self.body.addWidget(self.tabs, 1)
         self.feedback = label("", "feedback")
         self.body.addWidget(self.feedback)
+
+    def import_materials(self):
+        if self.task.busy:
+            return
+        directory = QFileDialog.getExistingDirectory(self, '选择包含 python/sql/http/ml/data 子目录的资料目录')
+        if not directory:
+            return
+        note, ok = QInputDialog.getMultiLineText(self, '资料授权确认',
+            '资料将写入共享课程并随整库备份保存原件。请说明资料来源与获准共享的依据；未获授权请取消。')
+        if not ok:
+            return
+        if len(note.strip()) < 4:
+            feedback(self.feedback, '请填写具体资料来源和授权说明。', 'error')
+            return
+        feedback(self.feedback, '正在解析资料并保存原件与授权记录…')
+        self.check_button.setEnabled(False)
+        self.task.start(lambda: self.service.import_courses(directory, authorization=note),
+                        lambda result: self.imported(result),
+                        lambda code, message: feedback(self.feedback, message, 'error'),
+                        lambda: self.check_button.setEnabled(True))
+
+    def imported(self, result):
+        self.refresh()
+        feedback(self.feedback, '已导入并保留原件：' + '、'.join(result), 'success')
+        self.changed.emit()
 
     def reset_session(self):
         self.task.invalidate()
@@ -63,6 +99,23 @@ class AdminPage(Page):
         self.tabs.setCurrentIndex(0)
         self.file_feedback.clear()
         self.feedback.clear()
+        self.logs.clear()
+
+    def refresh_logs(self):
+        try:
+            self.logs.setPlainText(self.service.operation_log())
+        except ValueError as exc:
+            feedback(self.feedback, str(exc), 'error')
+
+    def export_logs(self):
+        try:
+            text = self.service.operation_log()
+            target, _ = QFileDialog.getSaveFileName(self, '另存当前操作日志', 'coursemap-operations.txt', '文本 (*.txt)')
+            if target:
+                with open(target, 'x', encoding='utf-8') as output:
+                    output.write(text)
+        except (ValueError, OSError):
+            feedback(self.feedback, '日志导出失败，请检查权限并使用新的文件名。', 'error')
 
     def refresh(self, payload=None):
         try:

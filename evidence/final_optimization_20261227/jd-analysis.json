@@ -1,0 +1,86 @@
+{
+  "input": "岗位职责：维护 Python 学习记录。任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。",
+  "actual": {
+    "id": "24283ce8a9924bbd90f70498a0c33e1a",
+    "title": "Python 数据开发实习",
+    "description": "岗位职责：维护 Python 学习记录。任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。",
+    "skills": [
+      "Python",
+      "列表",
+      "元组",
+      "SQL",
+      "join"
+    ],
+    "course_ids": [
+      "python",
+      "sql"
+    ],
+    "time": "2026-12-27T08:45:30.407898Z",
+    "summary": "必需：Python 数据结构（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）\n必需：SQL 查询与记录归属（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）\n必需：多表关联与聚合（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）",
+    "knowledge_points": [
+      {
+        "id": "python.collections",
+        "title": "Python 数据结构",
+        "course_ids": [
+          "python"
+        ],
+        "requirement_level": "required",
+        "evidence_quote": "任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。"
+      },
+      {
+        "id": "sql.ownership",
+        "title": "SQL 查询与记录归属",
+        "course_ids": [
+          "sql"
+        ],
+        "requirement_level": "required",
+        "evidence_quote": "任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。"
+      },
+      {
+        "id": "sql.join",
+        "title": "多表关联与聚合",
+        "course_ids": [
+          "sql"
+        ],
+        "requirement_level": "required",
+        "evidence_quote": "任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。"
+      }
+    ],
+    "duties": [
+      "维护 Python 学习记录。"
+    ],
+    "bias_notice": "",
+    "mode": "real"
+  },
+  "bias_probe": {
+    "neutral": [
+      [
+        "python.collections",
+        "required"
+      ],
+      [
+        "sql.ownership",
+        "required"
+      ],
+      [
+        "sql.join",
+        "required"
+      ]
+    ],
+    "biased": [
+      [
+        "python.collections",
+        "required"
+      ],
+      [
+        "sql.ownership",
+        "required"
+      ],
+      [
+        "sql.join",
+        "required"
+      ]
+    ],
+    "notice": "JD 含年龄、性别、院校等非技术筛选条件；不用于知识点识别和学习排序，请人工审阅招聘条件。"
+  }
+}

@@ -44,6 +44,9 @@ class Remote:
 
     def send(self, body, timeout):
         url = urlsplit(self.base)
+        if url.hostname == 'api.deepseek.com':
+            # 小型结构化教学任务使用非思考模式，避免输出预算被中间内容占满。
+            body = {**body, 'thinking': {'type': 'disabled'}}
         conn = http.client.HTTPSConnection(url.hostname, url.port, timeout=timeout)
         try:
             headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + self.key}

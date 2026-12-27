@@ -10,8 +10,9 @@ import sys
 from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CONFIG = (Path.home() / 'Library/Application Support/CourseMap/config.json'
-                  if getattr(sys, 'frozen', False) else ROOT / 'config.json')
+APP_DATA = ((Path(os.getenv('LOCALAPPDATA', str(Path.home() / 'AppData/Local'))) / 'CourseMap')
+            if sys.platform == 'win32' else Path.home() / 'Library/Application Support/CourseMap')
+DEFAULT_CONFIG = APP_DATA / 'config.json' if getattr(sys, 'frozen', False) else ROOT / 'config.json'
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,8 @@ class Settings:
     training_file: str = 'resources/train.json'
     window_width: int = 1260
     window_height: int = 820
+    cloud_base: str = 'https://api.deepseek.com'
+    cloud_model: str = ''
 
     def __post_init__(self):
         if self.provider not in ('offline', 'ollama', 'local-api'):
@@ -40,6 +43,8 @@ class Settings:
             raise ValueError('temperature 必须在 0 到 1 之间。')
         if not all(isinstance(x, str) and x.strip() for x in (self.course_root, self.training_file)):
             raise ValueError('课件目录与训练语料路径必须是非空字符串。')
+        if not isinstance(self.cloud_base, str) or not isinstance(self.cloud_model, str):
+            raise ValueError('云端接口地址和模型名必须是字符串。')
 
 
 def load_config(path=DEFAULT_CONFIG):
@@ -59,7 +64,7 @@ def save_config(settings, path=DEFAULT_CONFIG):
     temp = None
     try:
         path.parent.mkdir(exist_ok=True, parents=True)
-        with NamedTemporaryFile(dir=path.parent, encoding='utf-8', mode='w', delete=False) as f:
+        with NamedTemporaryFile(dir=path.parent, encoding='utf-8', mode='w', newline='\n', delete=False) as f:
             temp = Path(f.name)
             json.dump(asdict(settings), f, ensure_ascii=False, indent=2)
             f.write('\n')
@@ -82,3 +87,4 @@ def enable_logging(folder):
     handler = RotatingFileHandler(folder / 'coursemap.log', maxBytes=512_000, backupCount=2, encoding='utf-8')
     handler.setFormatter(logging.Formatter('%(asctime)s %(message)s'))
     log.addHandler(handler)
+    return handler

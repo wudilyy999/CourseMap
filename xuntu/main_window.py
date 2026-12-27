@@ -12,6 +12,7 @@ from .pages.interview import InterviewPage
 from .pages.job import JobPage
 from .pages.learning import LearningPage
 from .pages.settings import SettingsPage
+from .pages.progress import ProgressPage
 from .application_service import ApplicationService
 from .auth_service import Permission, AuthenticationError
 from .widgets import brand, button, divider, feedback, label
@@ -21,6 +22,8 @@ from .icons import glyph, navigation_icon
 class MainWindow(QMainWindow):
     def __init__(self, service=None):
         super().__init__()
+        from .font_setup import ensure_fonts
+        ensure_fonts()
         self.service = service or ApplicationService()
         self.translator = QTranslator(self)
         if self.translator.load("qtbase_zh_CN", QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)):
@@ -52,7 +55,7 @@ class MainWindow(QMainWindow):
         self.pages = {
             "dashboard": DashboardPage(self.service), "job": JobPage(self.service),
             "coach": CoachPage(self.service), "learning": LearningPage(self.service), "interview": InterviewPage(self.service),
-            "history": HistoryPage(self.service), "settings": SettingsPage(self.service),
+            "progress": ProgressPage(self.service), "history": HistoryPage(self.service), "settings": SettingsPage(self.service),
             "admin": AdminPage(self.service),
         }
         self.page_stack = QStackedWidget()
@@ -62,7 +65,7 @@ class MainWindow(QMainWindow):
         self.group.setExclusive(True)
         self.containers = {}
         names = {"dashboard": "学习工作台", "job": "岗位分析", "learning": "课程学习", "coach": "备考教练",
-                 "interview": "面试练习", "history": "历史记录", "settings": "用户设置", "admin": "管理中心"}
+                 "interview": "面试练习", "progress": "成长与核验", "history": "历史记录", "settings": "用户设置", "admin": "管理中心"}
         for key, page in self.pages.items():
             if key == "history":
                 side.addSpacing(12)
@@ -134,6 +137,8 @@ class MainWindow(QMainWindow):
         self.statusBar().messageChanged.connect(lambda message: self.statusBar().setVisible(bool(message)))
 
     def sync_header(self):
+        self.engine_label.setText(self.service.ai.label if self.service.ai else self.service.engine_label.split(' · ')[0])
+        self.engine_label.setToolTip(self.service.ai_label if self.service.ai else self.service.engine_label)
         if self.service.current_user is None:
             return
         user = self.service.user
@@ -198,6 +203,7 @@ class MainWindow(QMainWindow):
             "dashboard": Permission.OWN_HISTORY, "job": Permission.ANALYZE,
             "coach": Permission.LEARN, "learning": Permission.LEARN, "interview": Permission.INTERVIEW,
             "history": Permission.OWN_HISTORY, "settings": Permission.SETTINGS,
+            "progress": Permission.OWN_HISTORY,
             "admin": Permission.MANAGE_USERS,
         }[key]
         if not self.service.can(permission):
@@ -245,7 +251,7 @@ class MainWindow(QMainWindow):
         self.nav["admin"].hide()
         # 清除上一用户的缓存展示，返回登录后不留个人记录或密码。
         self.user_label.setToolTip("")
-        for key in ("coach", "learning", "history", "settings", "admin"):
+        for key in ("coach", "learning", "progress", "history", "settings", "admin"):
             self.pages[key].reset_session()
         job = self.pages["job"]
         job.snapshot = None

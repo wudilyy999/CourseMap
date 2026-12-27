@@ -1,5 +1,6 @@
 """GUI 唯一业务入口：协调五个外部模块与 SQLite，不在写事务中等待网络。"""
 from copy import deepcopy
+from pathlib import Path
 from uuid import uuid4
 import json
 import threading
@@ -8,13 +9,16 @@ from .auth_service import Permission, utc_now
 from .sqlite_service import SQLiteService, encode
 from .integration import BusinessGateway, BusinessError
 from .config import DEFAULT_CONFIG, ROOT, load_config
+from .loop_service import LearningLoopMixin
+from . import learning_progress, review_service
 
 
-class ApplicationService(SQLiteService):
+class ApplicationService(LearningLoopMixin, SQLiteService):
     def __init__(self, *args, modules=None, config_path=DEFAULT_CONFIG, settings=None, **kwargs):
         from pathlib import Path
         settings = settings or load_config(config_path)
         self.settings = settings
+        self.config_path = Path(config_path)
         catalog = None
         self._originals = {}
         if modules is None:
@@ -43,8 +47,62 @@ class ApplicationService(SQLiteService):
                                  modules.mode, '外部适配器')
         self.retrieval_label = ('GTE 向量融合' if getattr(modules.retriever, 'encoder', None) is not None
                                 else '离线词法增强' if modules.mode in ('real', 'local-api', 'ollama') else '适配器')
+        if modules.model_status:
+            self.engine_label += ' · ' + modules.model_status
         self._operation_lock = threading.Lock()
         self._request_context = threading.local()
+        self._base_modules = modules
+        self._base_ai = getattr(modules.generator, 'tutor', None)
+        self.ai = self._base_ai
+
+    @property
+    def ai_label(self):
+        return self.ai.label if self.ai else '云端 AI 未启用'
+
+    @property
+    def execution_mode(self):
+        return ('模拟业务适配器' if self.mode == 'mock' else self.ai.label if self.ai else
+                '本地 SVM / 词法检索 / 抽取与规则（未调用 LLM）')
+
+    def configure_ai(self, remote=None, *, allow_imported=False):
+        """切换当前登录的教学 API；仅在内存中持有凭据，不触发网络。"""
+        from dataclasses import replace
+        from .engine.cloud import CloudAnalyzer, CloudInterview, CloudLearning, CloudTutor
+        self._stamp()
+        modules = self._base_modules
+        tutor = CloudTutor(remote, self.settings.temperature) if remote else None
+        if tutor:
+            tutor.allow_imported = allow_imported
+            # 始终从离线业务核心装配，避免同时调用本地和云端模型。
+            if self._base_ai:
+                modules = replace(modules, analyzer=modules.analyzer.local, generator=modules.generator.local,
+                                  interview=modules.interview.interview, evaluator=modules.evaluator.evaluator)
+            interview = CloudInterview(modules.interview, modules.evaluator, tutor)
+            modules = replace(modules, analyzer=CloudAnalyzer(modules.analyzer, tutor),
+                              generator=CloudLearning(modules.generator, tutor),
+                              interview=interview, evaluator=interview)
+        self.gateway = BusinessGateway(modules, timeout=self.settings.timeout, top_k=self.settings.top_k)
+        self.ai = tutor or self._base_ai
+
+    def check_ai(self):
+        """由用户点击后实际发送一次小型 JSON 请求。"""
+        from .engine.cloud import ERRORS
+        self._stamp()
+        tutor = self.ai
+        if tutor is None:
+            raise ValueError('请先填写 Key 并启用云端 AI。')
+        try:
+            return tutor.check(self.settings.timeout)
+        except ERRORS:
+            raise ValueError('连接测试失败，请检查接口地址、模型、Key 和网络。') from None
+
+    def logout(self):
+        """恢复原始组件，防止下一账号沿用上一账号的 API 凭据。"""
+        self.ai = getattr(self, '_base_ai', None)
+        if hasattr(self, '_base_modules'):
+            self.gateway = BusinessGateway(self._base_modules, timeout=self.settings.timeout,
+                                           top_k=self.settings.top_k)
+        super().logout()
 
     def bind_call(self, function):
         """在 GUI 提交任务时捕获会话，禁止排队任务使用后来登录的账号。"""
@@ -146,6 +204,8 @@ class ApplicationService(SQLiteService):
                 conn.execute('INSERT INTO jobs VALUES (?, ?, ?, ?, ?, ?, ?)',
                              (job_id, user['id'], title, description, encode(analysis['skills']), encode(course_ids), utc_now()))
             self._put_artifact(conn, user['id'], 'analysis', job_id, {**analysis, 'mode': self.mode})
+            review_service.create(conn, user['id'], job_id, '', '岗位分析', analysis,
+                                  [{'source': '输入 JD', 'content': description}], self.execution_mode)
             return self._job(conn, user['id'])
 
     @staticmethod
@@ -194,6 +254,29 @@ class ApplicationService(SQLiteService):
                         return path
                 except OSError:
                     pass
+        if not material.get('course_id') or not material.get('file_name'):
+            return None
+        # 导入原件随库保存；只在正文与物理页一致时提供可控缓存路径。
+        self.user
+        with self.db.transaction() as conn:
+            row = conn.execute('SELECT digest,original FROM document_sources WHERE course_id=? AND file_name=?',
+                               (material['course_id'], material['file_name'])).fetchone()
+        if row:
+            digest, data = row
+            if sha256(data).hexdigest() != digest:
+                return None
+            suffix = Path(material['file_name']).suffix.lower()
+            cache = self.db.path.parent / 'source-cache'
+            cache.mkdir(exist_ok=True)
+            path = cache / (digest + suffix)
+            if not path.exists() or sha256(path.read_bytes()).hexdigest() != digest:
+                path.write_bytes(data)
+            from .engine.retrieval import _read_pages, clean_page_text, _PAGE
+            pages = list(_read_pages(path))
+            page = material.get('page_number')
+            if (type(page) is int and 1 <= page <= len(pages)
+                    and _PAGE.sub(r'> \g<0>', clean_page_text(pages[page - 1])) == material['content'].strip()):
+                return path
         return None
 
     def search_materials(self, point_id):
@@ -248,7 +331,8 @@ class ApplicationService(SQLiteService):
         if course_id not in point['course_ids']:
             raise BusinessError('NO_COURSE', '当前课程不属于所选知识点，请选择对应课程后生成讲义。')
         materials = self._source_pages(course_id, point, point['title'])
-        lecture = self.gateway.generate(job, point, materials)
+        result = self.gateway.generate_result(job, point, materials)
+        lecture = result['markdown']
         with self.db.transaction(write=True) as conn:
             user = self._guard(stamp, conn, Permission.LEARN, job['id'])
             record = self._ensure_learning(conn, user['id'], course_id)
@@ -258,6 +342,8 @@ class ApplicationService(SQLiteService):
             conn.execute('INSERT INTO point_lectures VALUES (?,?,?,?) ON CONFLICT(learning_id,point_id) '
                          'DO UPDATE SET lecture=excluded.lecture, created_at=excluded.created_at',
                          (record['id'], point['id'], lecture, now))
+            learning_progress.record(conn, user['id'], job['id'], point['id'], 'lecture')
+            review_service.create(conn, user['id'], job['id'], point['id'], '学习讲义', result, materials, self.execution_mode)
         return lecture
 
     def _history_qa(self, conn, uid, job_id, course_id, point_id):
@@ -274,7 +360,7 @@ class ApplicationService(SQLiteService):
             self._linked_point(job, course_id, point_id)
             return self._history_qa(conn, user['id'], job['id'], course_id, point_id)
 
-    def ask_question(self, course_id, point_id, question):
+    def ask_question(self, course_id, point_id, question, *, scope='point'):
         if not isinstance(question, str) or not 1 <= len(question.strip()) <= 1000:
             raise ValueError('请输入 1～1000 字的课程问题。')
         question = question.strip()
@@ -284,8 +370,16 @@ class ApplicationService(SQLiteService):
         with self.db.transaction() as conn:
             user = self._guard(stamp, conn, Permission.LEARN, job['id'])
             history = self._history_qa(conn, user['id'], job['id'], course_id, point_id)
-        pages = self._source_pages(course_id, point, point['title'] + ' ' + question)
-        answer = self.gateway.answer(job, point, pages, question, history[-4:])
+        if scope == 'point':
+            pages = self._source_pages(course_id, point, point['title'] + ' ' + question)
+        else:
+            from .engine.learning import _MORE, _terms
+            query = question
+            if history and (_MORE.search(question) or not _terms(question, question=True)):
+                query = history[-1]['question'] + ' ' + question
+            pages = self.search_knowledge(query, scope=scope, course_id=course_id, point_id=point_id)['materials']
+        result = self.gateway.answer_result(job, point, pages, question, history[-4:])
+        answer = result['markdown']
         with self.db.transaction(write=True) as conn:
             user = self._guard(stamp, conn, Permission.LEARN, job['id'])
             self._ensure_learning(conn, user['id'], course_id)
@@ -293,18 +387,32 @@ class ApplicationService(SQLiteService):
                 raise BusinessError('STALE_CONTEXT', '该对话已更新，请重新打开知识点后提问。')
             conn.execute('INSERT INTO qa_messages(user_id,job_id,course_id,point_id,question,answer,created_at) '
                          'VALUES(?,?,?,?,?,?,?)', (user['id'], job['id'], course_id, point_id, question, answer, utc_now()))
+            learning_progress.record(conn, user['id'], job['id'], point_id, 'qa', payload={'scope': scope})
+            review_service.create(conn, user['id'], job['id'], point_id, '课件问答', result, pages, self.execution_mode)
         return answer
 
-    def import_courses(self, directory):
-        """管理员按既有课程编号导入。整批解析成功后一次提交，保留标题和发布状态。"""
+    def import_courses(self, directory, *, authorization=''):
+        """授权说明、正文与原件在同一事务导入；重复同批导入保持幂等。"""
+        from hashlib import sha256
         from .engine.retrieval import load_courses
         stamp = self._stamp()
         self.require_admin()
+        if not isinstance(authorization, str) or not 4 <= len(authorization.strip()) <= 1000:
+            raise ValueError('请提供资料来源及获准共享的说明（4～1000 字）；未授权资料不能导入共享课程。')
+        directory = Path(directory)
         courses = load_courses(directory)
         if not courses:
             raise ValueError('未找到可读文本：请按课程编号建子目录并放入 PDF 或 PPTX。')
+        originals = []
+        for course in courses:
+            for path in sorted((directory / course['id']).iterdir()):
+                if path.is_file() and not path.is_symlink() and path.suffix.lower() in ('.pdf', '.pptx'):
+                    if path.stat().st_size > 12 * 1024 * 1024:
+                        raise ValueError('单个导入文件最多 12 MB，请先拆分资料。')
+                    data = path.read_bytes()
+                    originals.append((course['id'], path.name, sha256(data).hexdigest(), data))
         with self.db.transaction(write=True) as conn:
-            self._guard(stamp, conn, Permission.MANAGE_COURSES)
+            user = self._guard(stamp, conn, Permission.MANAGE_COURSES)
             for c in courses:
                 row = conn.execute('SELECT content FROM courses WHERE id=?', (c['id'],)).fetchone()
                 if not row:
@@ -315,8 +423,13 @@ class ApplicationService(SQLiteService):
                 markers = re.findall(r'^## 来源：.*$', c['content'], re.M)
                 if any(marker in row[0] for marker in markers):
                     raise ValueError('来源文件名已使用，请重命名新课件再导入。')
-                conn.execute('UPDATE courses SET content=content || ? WHERE id=?',
-                             ('\n\n' + c['content'], c['id']))
+                conn.execute('UPDATE courses SET content=content || ? WHERE id=?', ('\n\n' + c['content'], c['id']))
+            for cid, name, digest, data in originals:
+                old = conn.execute('SELECT digest FROM document_sources WHERE course_id=? AND file_name=?', (cid, name)).fetchone()
+                if old and old[0] != digest:
+                    raise ValueError('同名原件已变化，请重命名新课件。')
+                conn.execute('INSERT OR IGNORE INTO document_sources VALUES (?,?,?,?,?,?,?,?)',
+                    (cid + ':' + name + ':' + digest, cid, name, digest, data, authorization.strip(), user['id'], utc_now()))
         return [c['id'] for c in courses]
 
     def _interview_row(self, conn, user_id, record_id):
@@ -330,11 +443,14 @@ class ApplicationService(SQLiteService):
         return [{'question_id': q['id'], 'question': q['text'], 'knowledge_point_id': q['knowledge_point_id'], 'answer': answer}
                 for q, answer in zip(record['question_meta'], record['answers'])]
 
-    def start_interview(self, difficulty, count):
+    def start_interview(self, difficulty, count, *, point_id=None):
         if difficulty != '基础' or type(count) is not int or not 1 <= count <= 3:
             raise ValueError('请选择支持的难度与 1～3 题。')
         stamp = self._stamp()
         job = self.require_job()
+        if point_id:
+            job = deepcopy(job)
+            job['knowledge_points'] = [p for p in job['knowledge_points'] if p['id'] == point_id]
         if not job['knowledge_points']:
             raise BusinessError('NO_KNOWLEDGE_POINTS', '岗位没有可用知识点，请补充描述后重新分析。')
         turn = self.gateway.next_turn(job, job['knowledge_points'], [], 0, count, difficulty)
@@ -422,6 +538,10 @@ class ApplicationService(SQLiteService):
                 self._put_artifact(conn, user['id'], 'interview', record['id'], artifact)
                 conn.execute('UPDATE interviews SET report=? WHERE id=? AND user_id=?',
                              (evaluation['markdown'], record['id'], user['id']))
+                self._sync_attempts(conn, user['id'], job)
+                review_service.create(conn, user['id'], job['id'], '', '普通面试点评', evaluation,
+                    [{'source': '已提交回答与本地量表', 'content': json.dumps(self._history(record), ensure_ascii=False)
+                      + '\n' + json.dumps(evaluation.get('details', []), ensure_ascii=False)}], self.execution_mode)
                 return self._interview_row(conn, user['id'], record['id'])
 
     def review_target(self, interview_id, point_id):

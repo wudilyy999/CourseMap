@@ -21,6 +21,11 @@ class InterviewPage(Page):
         self.task = AsyncTask(self)
         self.last_result = None
         self.session = None
+        self.target_point = None
+        self.draft_timer = QTimer(self)
+        self.draft_timer.setSingleShot(True)
+        self.draft_timer.setInterval(500)
+        self.draft_timer.timeout.connect(self.save_draft)
         self.bubbles = []
         self.target = self.body.itemAt(1).widget()
         self.stack = QStackedWidget()
@@ -143,6 +148,7 @@ class InterviewPage(Page):
         row.addWidget(self.submit_button)
         box.addLayout(row)
         self.answer.textChanged.connect(lambda: self.counter.setText(f"{len(self.answer.toPlainText())} / 20000 字"))
+        self.answer.textChanged.connect(lambda: self.draft_timer.start() if self.active and not self.task.busy else None)
         self.send_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self.answer)
         self.send_shortcut.activated.connect(self.submit)
         self.submit_button.setToolTip(self.send_shortcut.key().toString(QKeySequence.SequenceFormat.NativeText) + " 提交回答")
@@ -171,6 +177,7 @@ class InterviewPage(Page):
         row.addWidget(self.weak_selector, 1)
         row.addWidget(self.review_button)
         row.addWidget(button("再练一次", self.reset))
+        row.addWidget(button("成长与复测", lambda: self.go('progress')))
         box.addLayout(row)
         self.stack.addWidget(report)
         self.target.hide()
@@ -185,6 +192,8 @@ class InterviewPage(Page):
             return
         job = self.service.job or {}
         target = payload if isinstance(payload, dict) else {}
+        if 'point_id' in target or target.get('new'):
+            self.target_point = target.get('point_id')
         points = job.get("knowledge_points", [])
         title = job.get("title", "先确定目标岗位")
         self.focus_title.setToolTip(title)
@@ -254,7 +263,7 @@ class InterviewPage(Page):
         if self.active or self.task.busy:
             return
         difficulty, count = self.difficulty.currentText(), int(self.count.currentText())
-        self.run_request(lambda: self.service.start_interview(difficulty, count), self.started,
+        self.run_request(lambda: self.service.start_interview(difficulty, count, point_id=self.target_point), self.started,
                          self.setup_feedback, "正在准备本场面试与首题…")
 
     def started(self, session):
@@ -305,6 +314,20 @@ class InterviewPage(Page):
         self.feedback.clear()
         self.submit_button.setText("提交并查看反馈" if index == total - 1 else "发送回答")
         self.answer.setFocus()
+        try:
+            draft = self.service.interview_draft(self.session['id'])
+            if draft:
+                self.answer.setPlainText(draft)
+                feedback(self.feedback, '已恢复本题草稿；提交前请核对文本。')
+        except ValueError:
+            pass
+
+    def save_draft(self):
+        if self.active and not self.task.busy:
+            try:
+                self.service.save_interview_draft(self.session['id'], self.answer.toPlainText())
+            except ValueError:
+                feedback(self.feedback, '草稿未保存，请核对登录和面试状态。', 'error')
 
     def submit(self):
         if not self.active or self.task.busy:
@@ -317,12 +340,17 @@ class InterviewPage(Page):
             feedback(self.feedback, "请输入 1～20000 字的回答。", "error")
             return
         snapshot = deepcopy(self.session)
+        self.draft_timer.stop()
+        self.service.save_interview_draft(snapshot['id'], answer)
         self.run_request(lambda: self.service.advance_interview(snapshot, answer),
                          lambda result: self.answer_saved(result, answer), self.feedback, "正在提交回答并准备下一轮…")
 
     def answer_saved(self, result, answer):
         self.append_bubble(answer, user=True)
         self.session = result
+        stored = result['answers'][-1]
+        receipt = self.service.input_receipt(stored)
+        feedback(self.feedback, f"已回读保存 {receipt['characters']} 字 · 文本摘要 {receipt['sha256'][:12]}", 'success')
         self.answer.clear()
         if len(result["questions"]) > len(result["answers"]):
             self.show_question()
@@ -404,6 +432,7 @@ class InterviewPage(Page):
                 item.widget().deleteLater()
 
     def reset(self):
+        self.draft_timer.stop()
         self.task.invalidate()
         self.restore_controls()
         self.last_result = None

@@ -5,14 +5,14 @@ from threading import Event
 from PySide6.QtCore import QSignalBlocker, QTimer, QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QInputDialog,
+    QComboBox, QDialog, QHBoxLayout, QInputDialog,
     QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from .. import coach_store
 from ..coach import Coach, ROLES, STAGES, STATUS, related
 from ..engine import planning
-from ..engine.agent import DecisionAPI, Remote, PRESETS
+from ..engine.agent import DecisionAPI
 from ..tasks import AsyncTask
 from ..icons import glyph
 from ..widgets import Page, TrailBanner, button, card, feedback, label
@@ -116,7 +116,7 @@ class CoachPage(Page):
         self.draft_timer.timeout.connect(self.save_draft)
         self.mode = label('', 'badge', False)
         self.config = action('教练设置', self.configure, 'settings')
-        self.config.setToolTip('配置 Agent / API')
+        self.config.setToolTip('配置云端 AI 接口')
         self.cancel = button('取消请求', self.cancel_request)
         self.cancel.hide()
         header = QHBoxLayout()
@@ -385,70 +385,10 @@ class CoachPage(Page):
         self.cancel.hide()
 
     def configure(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle('选择备考教练的决策方式')
-        form = QFormLayout(dialog)
-        provider = combo('离线策略')
-        if self.service.mode in ('local-api', 'ollama'):
-            provider.addItem('本机 API')
-        provider.addItems([*PRESETS, '环境变量'])
-        provider.setMinimumWidth(270)
-        model, key = QLineEdit(), QLineEdit()
-        key.setEchoMode(QLineEdit.EchoMode.Password)
-        key.setMaxLength(512)
-        endpoint = label('', 'muted')
-        consent = QCheckBox('允许本次登录使用所选云端服务（可能计费）')
-        warning = label('', 'feedback')
-        def change(name):
-            key.clear()
-            cloud = name in PRESETS or name == '环境变量'
-            consent.setChecked(False)
-            consent.setEnabled(cloud)
-            key.setEnabled(name in PRESETS)
-            model.setEnabled(name in PRESETS)
-            model.setText(PRESETS[name][1] if name in PRESETS else '')
-            if name == '环境变量':
-                try:
-                    config = Remote.environment()
-                    endpoint.setText(config.base)
-                    model.setText(config.model)
-                except ValueError:
-                    endpoint.setText('需设置 COURSEMAP_API_BASE / MODEL / KEY。')
-            else:
-                endpoint.setText(PRESETS[name][0] if cloud else '数据仅在本机处理。')
-            warning.clear()
-        provider.currentTextChanged.connect(change)
-        change(provider.currentText())
-        for text, field in [('决策方式', provider), ('请求地址', endpoint), ('模型 ID', model), ('API Key', key)]:
-            form.addRow(text, field)
-        info = label('云端只接收题包标签和问法、任务预算、状态统计、公开来源摘要和随包引文。不会发送账号、JD 原文、个人回答、问题、项目原文或导入的课件。每个动作最多 3 次请求。密钥不写入配置或进度。', 'muted')
-        info.setMaximumWidth(450)
-        form.addRow(info)
-        form.addRow(consent)
-        form.addRow(warning)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        def accept():
-            name = provider.currentText()
-            try:
-                if consent.isEnabled() and not consent.isChecked():
-                    raise ValueError('请确认发送范围及计费，或选择离线策略。')
-                remote = (Remote.environment() if name == '环境变量' else
-                          Remote(PRESETS[name][0], model.text().strip(), key.text().strip()) if name in PRESETS else None)
-                self.api = DecisionAPI(self.service.settings, remote) if name != '离线策略' else None
-            except ValueError as exc:
-                feedback(warning, str(exc), 'error')
-                return
-            dialog.accept()
-        buttons.accepted.connect(accept)
-        buttons.rejected.connect(dialog.reject)
-        form.addRow(buttons)
-        if dialog.exec():
-            self.mode.setText(self.api.label if self.api else '离线策略')
-            feedback(self.notice, '已切换决策方式。选题或提交回答时才会发起请求；结果中可查看实际调用路径。')
-        key.clear()
-        dialog.deleteLater()
+        self.navigate.emit('settings', {})
 
     def refresh(self, payload=None):
+        self.mode.setText(self.service.ai_label if self.service.ai else (self.api.label if self.api else '离线策略'))
         job = self.service.job
         if self.task.busy and job and self.view and self.view['job_id'] == job['id']:
             return
@@ -471,6 +411,13 @@ class CoachPage(Page):
         for reader in self.findChildren(Reader):
             reader.set_size(self.service.user['font_size'])
         self.paint_state()
+        if payload and payload.get('point_id') and self.view:
+            match = next((key for key in self.view['available']
+                          if self.engine.bank[key]['point'] == payload['point_id']), None)
+            if match:
+                self.topic.setCurrentIndex(self.topic.findData(match))
+            else:
+                feedback(self.notice, '此知识点暂未配置情境题；可到面试练习进行定向练习。')
         if self.view and self.view['state'].get('session'):
             self.tabs.setCurrentIndex(1)
         elif payload and payload.get('plan'):

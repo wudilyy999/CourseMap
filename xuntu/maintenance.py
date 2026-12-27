@@ -274,7 +274,10 @@ def _validate(conn, db='main'):
     expected = _model_schema()
     actual = _schema(conn, db)
     for feature in ((('table', 'coach_states'),), (('table', 'active_jobs'),),
-                    (('table', 'course_versions'), ('trigger', 'record_course_version'))):
+                    (('table', 'course_versions'), ('trigger', 'record_course_version')),
+                    (('table', 'learning_events'),),
+                    (('table', 'review_records'), ('table', 'review_steps')),
+                    (('table', 'document_sources'),)):
         if not any(key in actual for key in feature):
             for key in feature:
                 del expected[key]
@@ -298,6 +301,26 @@ def _validate(conn, db='main'):
     if ('table', 'coach_states') in expected:
         for (payload,) in conn.execute(f'SELECT state_json FROM {db}.coach_states'):
             decode_state(payload)
+    for table, fields, value_type in (
+            ('learning_events', ['payload_json'], dict),
+            ('review_records', ['raw_json', 'evidence_json'], list),
+            ('review_records', ['verified_json'], dict)):
+        if ('table', table) in expected:
+            for row in conn.execute(f"SELECT {','.join(fields)} FROM {db}.{table}"):
+                for value in row:
+                    try:
+                        parsed = json.loads(value)
+                        if (not isinstance(parsed, value_type)
+                                or isinstance(parsed, list) and not all(isinstance(item, dict) for item in parsed)):
+                            raise ValueError
+                        json.dumps(parsed, allow_nan=False)
+                    except (ValueError, TypeError, RecursionError):
+                        raise ValueError('闭环事件或核验记录格式不正确。') from None
+    if ('table', 'document_sources') in expected:
+        from hashlib import sha256
+        for digest, data, note in conn.execute(f'SELECT digest,original,authorization FROM {db}.document_sources'):
+            if not isinstance(data, bytes) or sha256(data).hexdigest() != digest or not note.strip():
+                raise ValueError('导入原件的摘要或授权说明不正确。')
     if ('table', 'course_versions') in expected:
         # 版本必须从 1 连续递增；末版必须与当前目录完全相同。
         if conn.execute(f'''WITH heads AS (
@@ -531,6 +554,23 @@ def _markdown(conn, uid):
 
     if 'coach_states' in tables:
         yield from _coach_markdown(conn, uid)
+    if 'learning_events' in tables:
+        yield '## 知识点学习事件（阅读、练习、复测分别记录）'
+        for point, kind, score, payload, time in conn.execute(
+                "SELECT point_id,kind,score,payload_json,created_at FROM learning_events WHERE user_id=? AND kind<>'draft' ORDER BY rowid", (uid,)):
+            yield _block(f'{time} · {point} · {kind} · 要点覆盖：{score if score is not None else "未评分"}\n{payload}')
+    if 'review_records' in tables:
+        from .review_service import load
+        yield '## 建议 → 独立核验 → 人工修正 → 复核'
+        for (record_id,) in conn.execute('SELECT id FROM review_records WHERE user_id=? ORDER BY rowid', (uid,)):
+            record = load(conn, uid, record_id)
+            yield f"### {_label(record['kind'])} · {_label(record['mode'])} · {_label(record['state'])}"
+            yield '原始输出：\n\n' + _block(json.dumps(record['raw'], ensure_ascii=False, indent=2))
+            yield '独立核验：\n\n' + _block(json.dumps(record['verified'], ensure_ascii=False, indent=2))
+            for step in record['steps']:
+                yield _block(f"{step['created_at']} · {step['action']}\n依据/理由：{step['note']}\n{step['after_text']}")
+            if record['diff']:
+                yield '修正差异：\n\n' + _block(record['diff'])
 
 
 def export_learning(service, destination: Path) -> Path:

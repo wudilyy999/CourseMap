@@ -1,0 +1,290 @@
+{
+  "started_utc": "2026-12-27T08:39:37.935095+00:00",
+  "python": "3.12.6",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "conditions": "offline; no GTE; bundled 5 documents; synthetic JD/answers; Qt offscreen",
+  "live_llm_called": false,
+  "steps": [
+    {
+      "name": "账号与输入",
+      "expected": "注册/改密有效；空 JD 不创建岗位",
+      "actual": "注册、登录、改密、重新登录成功；空 JD 被拒绝",
+      "status": "PASS",
+      "duration_ms": 1156.527
+    },
+    {
+      "name": "JD → 知识点与偏见处置",
+      "expected": "界面建立岗位；非技术人口条件不改变知识排序",
+      "actual": {
+        "points": [
+          [
+            "python.collections",
+            "required"
+          ],
+          [
+            "sql.ownership",
+            "required"
+          ],
+          [
+            "sql.join",
+            "required"
+          ]
+        ],
+        "screenshot": "01_job.png"
+      },
+      "status": "PASS",
+      "duration_ms": 68.39
+    },
+    {
+      "name": "有来源 RAG 学习",
+      "expected": "list/tuple 有原页与块证据，问答持久化",
+      "actual": {
+        "turns": 1,
+        "screenshot": "03_learning.png"
+      },
+      "status": "PASS",
+      "duration_ms": 581.857
+    },
+    {
+      "name": "文本面试与输入回读",
+      "expected": "错误回答原样存档，形成薄弱项",
+      "actual": {
+        "id": "8daa2a8c442a441a88519393abc80901",
+        "user_id": 2,
+        "job_id": "998a8bd0d1194301bcb0c599a136ca7e",
+        "job": "Python 数据开发实习",
+        "difficulty": "基础",
+        "time": "2026-12-27T08:39:41.492943Z",
+        "questions": [
+          "有 users(id) 和 learning(id, user_id) 两张表。如何统计每个用户的学习记录数，让没有记录的用户也显示 0？"
+        ],
+        "answers": [
+          "不会。"
+        ],
+        "report": "# 面试评价\n\n要点覆盖得分 0/100，已评价 1 个知识点。建议复习：多表关联与聚合。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## 多表关联与聚合 · 0/100（命中 0/3 项）\n- 暂未识别到本题要点。\n\n**改进建议**\n- 待补充：以 users 为左表，LEFT JOIN learning，按用户 ID 关联。\n- 待补充：按用户主键 GROUP BY，确保每人一行。\n- 待补充：用 COUNT(learning.id) 计数，空匹配时不计 NULL，不能用 COUNT(*)。",
+        "status": "已完成",
+        "max_turns": 1,
+        "question_meta": [
+          {
+            "id": "sql.join:main",
+            "text": "有 users(id) 和 learning(id, user_id) 两张表。如何统计每个用户的学习记录数，让没有记录的用户也显示 0？",
+            "knowledge_point_id": "sql.join"
+          }
+        ],
+        "job_context": {
+          "id": "998a8bd0d1194301bcb0c599a136ca7e",
+          "title": "Python 数据开发实习",
+          "description": "岗位职责：维护 Python 学习记录。任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。",
+          "skills": [
+            "Python",
+            "列表",
+            "元组",
+            "SQL",
+            "join"
+          ],
+          "course_ids": [
+            "python",
+            "sql"
+          ],
+          "time": "2026-12-27T08:39:40.842436Z",
+          "summary": "必需：Python 数据结构（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）\n必需：SQL 查询与记录归属（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）\n必需：多表关联与聚合（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）",
+          "knowledge_points": [
+            {
+              "id": "sql.join",
+              "title": "多表关联与聚合",
+              "course_ids": [
+                "sql"
+              ],
+              "requirement_level": "required",
+              "evidence_quote": "任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。"
+            }
+          ],
+          "duties": [
+            "维护 Python 学习记录。"
+          ],
+          "bias_notice": "",
+          "mode": "real"
+        },
+        "mode": "real",
+        "evaluation": {
+          "summary": "要点覆盖得分 0/100，已评价 1 个知识点。建议复习：多表关联与聚合。",
+          "markdown": "# 面试评价\n\n要点覆盖得分 0/100，已评价 1 个知识点。建议复习：多表关联与聚合。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## 多表关联与聚合 · 0/100（命中 0/3 项）\n- 暂未识别到本题要点。\n\n**改进建议**\n- 待补充：以 users 为左表，LEFT JOIN learning，按用户 ID 关联。\n- 待补充：按用户主键 GROUP BY，确保每人一行。\n- 待补充：用 COUNT(learning.id) 计数，空匹配时不计 NULL，不能用 COUNT(*)。",
+          "weak_point_ids": [
+            "sql.join"
+          ],
+          "score": 0,
+          "details": [
+            {
+              "knowledge_point_id": "sql.join",
+              "score": 0,
+              "rubric": [
+                {
+                  "criterion": "以 users 为左表，LEFT JOIN learning，按用户 ID 关联。",
+                  "critical": false,
+                  "turn": null
+                },
+                {
+                  "criterion": "按用户主键 GROUP BY，确保每人一行。",
+                  "critical": false,
+                  "turn": null
+                },
+                {
+                  "criterion": "用 COUNT(learning.id) 计数，空匹配时不计 NULL，不能用 COUNT(*)。",
+                  "critical": false,
+                  "turn": null
+                }
+              ]
+            }
+          ]
+        },
+        "weak_points": [
+          {
+            "id": "sql.join",
+            "title": "多表关联与聚合",
+            "course_ids": [
+              "sql"
+            ],
+            "requirement_level": "required",
+            "evidence_quote": "任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。"
+          }
+        ],
+        "evaluation_pending": false
+      },
+      "status": "PASS",
+      "duration_ms": 899.23
+    },
+    {
+      "name": "复习 → 再练 → 状态更新",
+      "expected": "完整正确样例原样提交，量表 100；独立复测前不算已巩固",
+      "actual": {
+        "id": "bc21272dd5b44fdcacff12cc119b226d",
+        "user_id": 2,
+        "job_id": "998a8bd0d1194301bcb0c599a136ca7e",
+        "job": "Python 数据开发实习",
+        "difficulty": "基础",
+        "time": "2026-12-27T08:39:42.478981Z",
+        "questions": [
+          "有 users(id) 和 learning(id, user_id) 两张表。如何统计每个用户的学习记录数，让没有记录的用户也显示 0？"
+        ],
+        "answers": [
+          "以 users 为左表，LEFT JOIN learning l ON users.id = l.user_id，按用户主键 GROUP BY users.id；用 COUNT(l.id) 统计非空记录，没有匹配时为 0，不能用 COUNT(*)。"
+        ],
+        "report": "# 面试评价\n\n要点覆盖得分 100/100，已评价 1 个知识点。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## 多表关联与聚合 · 100/100（命中 3/3 项）\n- 第 1 轮命中：以 users 为左表，LEFT JOIN learning，按用户 ID 关联。\n- 第 1 轮命中：按用户主键 GROUP BY，确保每人一行。\n- 第 1 轮命中：用 COUNT(learning.id) 计数，空匹配时不计 NULL，不能用 COUNT(*)。\n\n**改进建议**\n- 尝试拓展：仅统计本月记录，同时保留零记录用户，时间条件写在哪里？",
+        "status": "已完成",
+        "max_turns": 1,
+        "question_meta": [
+          {
+            "id": "sql.join:main",
+            "text": "有 users(id) 和 learning(id, user_id) 两张表。如何统计每个用户的学习记录数，让没有记录的用户也显示 0？",
+            "knowledge_point_id": "sql.join"
+          }
+        ],
+        "job_context": {
+          "id": "998a8bd0d1194301bcb0c599a136ca7e",
+          "title": "Python 数据开发实习",
+          "description": "岗位职责：维护 Python 学习记录。任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。",
+          "skills": [
+            "Python",
+            "列表",
+            "元组",
+            "SQL",
+            "join"
+          ],
+          "course_ids": [
+            "python",
+            "sql"
+          ],
+          "time": "2026-12-27T08:39:40.842436Z",
+          "summary": "必需：Python 数据结构（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）\n必需：SQL 查询与记录归属（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）\n必需：多表关联与聚合（原文：任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。）",
+          "knowledge_points": [
+            {
+              "id": "sql.join",
+              "title": "多表关联与聚合",
+              "course_ids": [
+                "sql"
+              ],
+              "requirement_level": "required",
+              "evidence_quote": "任职要求：熟悉 Python 列表、元组和 SQL LEFT JOIN。"
+            }
+          ],
+          "duties": [
+            "维护 Python 学习记录。"
+          ],
+          "bias_notice": "",
+          "mode": "real"
+        },
+        "mode": "real",
+        "evaluation": {
+          "summary": "要点覆盖得分 100/100，已评价 1 个知识点。",
+          "markdown": "# 面试评价\n\n要点覆盖得分 100/100，已评价 1 个知识点。\n\n**评分量表**：按回答中的表达匹配要点，不验证代码执行结果。每项等权，追问可补充，同项只计一次。各知识点等权平均；低于 75 分或遗漏关键项列入复习。\n\n## 多表关联与聚合 · 100/100（命中 3/3 项）\n- 第 1 轮命中：以 users 为左表，LEFT JOIN learning，按用户 ID 关联。\n- 第 1 轮命中：按用户主键 GROUP BY，确保每人一行。\n- 第 1 轮命中：用 COUNT(learning.id) 计数，空匹配时不计 NULL，不能用 COUNT(*)。\n\n**改进建议**\n- 尝试拓展：仅统计本月记录，同时保留零记录用户，时间条件写在哪里？",
+          "weak_point_ids": [],
+          "score": 100,
+          "details": [
+            {
+              "knowledge_point_id": "sql.join",
+              "score": 100,
+              "rubric": [
+                {
+                  "criterion": "以 users 为左表，LEFT JOIN learning，按用户 ID 关联。",
+                  "critical": false,
+                  "turn": 1
+                },
+                {
+                  "criterion": "按用户主键 GROUP BY，确保每人一行。",
+                  "critical": false,
+                  "turn": 1
+                },
+                {
+                  "criterion": "用 COUNT(learning.id) 计数，空匹配时不计 NULL，不能用 COUNT(*)。",
+                  "critical": false,
+                  "turn": 1
+                }
+              ]
+            }
+          ]
+        },
+        "weak_points": [],
+        "evaluation_pending": false
+      },
+      "status": "PASS",
+      "duration_ms": 1016.148
+    },
+    {
+      "name": "建议 → 独立核验 → 修正 → 复核",
+      "expected": "保存原始输出、证据、理由及差异",
+      "actual": "原始建议未覆盖；三个步骤与修正差异已留档。人工真实性仍待真人参与。",
+      "status": "PASS",
+      "duration_ms": 98.364
+    },
+    {
+      "name": "资料授权与原件",
+      "expected": "缺少授权说明拒绝；自编资料导入后能核对原件",
+      "actual": {
+        "imported_document": "smoke-source.pdf",
+        "original_verified": true
+      },
+      "status": "PASS",
+      "duration_ms": 213.461
+    },
+    {
+      "name": "少量模型边界 smoke",
+      "expected": "非法 JSON 修复一次；私有导入默认不外发；超时与模型不可用明确回退",
+      "status": "FAIL",
+      "actual": "KeyError: 'title'",
+      "traceback": "Traceback (most recent call last):\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\tools\\loop_smoke.py\", line 55, in step\n    row['actual'] = operation()\n                    ^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\tools\\loop_smoke.py\", line 229, in fault_checks\n    result = wrapper.generate(job={}, knowledge_point={'id': 'python.collections', 'title': 'Python 数据结构'}, materials=[material], timeout=5)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\xuntu\\engine\\cloud.py\", line 211, in generate\n    return self._run(True, kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\xuntu\\engine\\cloud.py\", line 196, in _run\n    result = (self.local.generate if lecture else self.local.answer)(**kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\xuntu\\engine\\learning.py\", line 244, in generate\n    parts = [f'# {title} · 学习讲义', f\"目标岗位：{job['title']}\"]\n                                                   ~~~^^^^^^^^^\nKeyError: 'title'\n",
+      "duration_ms": 49.545
+    }
+  ],
+  "human_feedback": "待真实用户填写；本脚本不产生用户反馈或组员贡献",
+  "input_integrity": {
+    "receipt": {
+      "characters": 124,
+      "sha256": "5ae82bb3b39ecbe5f942cb368c53a15bd64e0b4d25147efad266467b823adfc1"
+    },
+    "widget_equals_submission_equals_database": true,
+    "method": "Qt insertPlainText；未验证外部自动输入工具/系统输入法"
+  },
+  "passed": false,
+  "failure": "Traceback (most recent call last):\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\tools\\loop_smoke.py\", line 237, in run\n    step('少量模型边界 smoke', '非法 JSON 修复一次；私有导入默认不外发；超时与模型不可用明确回退', fault_checks)\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\tools\\loop_smoke.py\", line 55, in step\n    row['actual'] = operation()\n                    ^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\tools\\loop_smoke.py\", line 229, in fault_checks\n    result = wrapper.generate(job={}, knowledge_point={'id': 'python.collections', 'title': 'Python 数据结构'}, materials=[material], timeout=5)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\xuntu\\engine\\cloud.py\", line 211, in generate\n    return self._run(True, kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\xuntu\\engine\\cloud.py\", line 196, in _run\n    result = (self.local.generate if lecture else self.local.answer)(**kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"D:\\大学小苑\\课程\\python\\CourseMap\\xuntu\\engine\\learning.py\", line 244, in generate\n    parts = [f'# {title} · 学习讲义', f\"目标岗位：{job['title']}\"]\n                                                   ~~~^^^^^^^^^\nKeyError: 'title'\n",
+  "finished_utc": "2026-12-27T08:39:43.808503+00:00"
+}

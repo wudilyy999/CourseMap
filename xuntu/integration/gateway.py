@@ -52,6 +52,7 @@ class ModuleBundle:
     interview: MockInterview
     evaluator: AnswerEvaluator
     mode: str = 'real'
+    model_status: str = ''
 
 
 class BusinessGateway:
@@ -120,16 +121,23 @@ class BusinessGateway:
         return materials[:self.top_k]
 
     def generate(self, job, point, materials):
+        return self.generate_result(job, point, materials)['markdown']
+
+    def generate_result(self, job, point, materials):
         result = self.call('generator', 'generate', job=job, knowledge_point=point, materials=materials)
         text(result.get('markdown'))
-        return result['markdown']
+        return result
 
     def answer(self, job, point, materials, question, history):
+        return self.answer_result(job, point, materials, question, history)['markdown']
+
+    def answer_result(self, job, point, materials, question, history):
         if not callable(getattr(self.modules.generator, 'answer', None)):
             raise BusinessError('UNSUPPORTED', '当前测试适配器不支持问答，请使用离线引擎。')
         result = self.call('generator', 'answer', job=job, knowledge_point=point, materials=materials,
                            question=question, history=history)
-        return text(result.get('markdown'))
+        text(result.get('markdown'))
+        return result
 
     def next_turn(self, job, knowledge_points, history, turn_index, max_turns, difficulty):
         result = self.call('interview', 'next_turn', job=job, knowledge_points=knowledge_points,

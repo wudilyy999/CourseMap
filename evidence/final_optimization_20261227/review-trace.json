@@ -1,0 +1,102 @@
+{
+  "id": "a015c52775134842956fbb6d4f93de2c",
+  "user_id": 2,
+  "job_id": "24283ce8a9924bbd90f70498a0c33e1a",
+  "point_id": "python.collections",
+  "kind": "课件问答",
+  "mode": "本地 SVM / 词法检索 / 抽取与规则（未调用 LLM）",
+  "original_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页",
+  "revised_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页\n\n复习重点：列表可以修改；元组的位置不能重新赋值。",
+  "state": "已复核",
+  "created_at": "2026-12-27T08:45:31.256845Z",
+  "raw": [
+    {
+      "mode": "本地 SVM / 词法检索 / 抽取与规则（未调用 LLM）",
+      "content": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页",
+      "structured_result": {
+        "markdown": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页",
+        "grounded": true
+      },
+      "origin": "程序实际返回，非云端运行证明"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "python:python.pdf:1",
+      "title": "Python 程序设计",
+      "source": "Python 程序设计 · python.pdf · 第 1 页",
+      "course_id": "python",
+      "file_name": "python.pdf",
+      "page_number": 1,
+      "content": "循图  \nPython 程序设计  \n01 / 03  \nPython 数据结构  \nBuilt-in collections: list, tuple, dict, set  \n概念  \n记录顺序、成员还是次数？  \n列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。  \n原理  \n按位置取值，按键查找  \n集合 set 只保留不同的元素。字典 dict 把键映射到值，可用人名查借阅次数。  \n查找时，字典和集合先按哈希值定位，再比较键或元素是否相等。  \n它们要求键或元素可哈希。哈希分布良好时，查找的平均时间为 O(1)。  \n注意点  \n集合不能还原借阅顺序  \n直接用 set 去重，不保证按首次出现的顺序返回读者。  \n在 Python 3.7 及以上，可用 list(dict.fromkeys(log)) 得到 [\"A\", \"B\"]。  \n例子  \n三次借阅，来了几个人？  \nlog = [\"A\", \"B\", \"A\"]  \npeople = set(log)  \ncount = {}  \nfor name in log:  \n    count[name] = count.get(name, 0) + 1  \n要回答的问题  \n表达式  \n结果  \n借了几次？  \nlen(log)  \n3  \n来了几人？  \nlen(people)  \n2  \nA 借了几次？  \ncount[\"A\"]  \n2  \n第一次遇到 A，get 用默认值 0 开始计数。  \n第三条记录仍是 A，同一个键的值从 1 变成 2。  \n思考题  \n两位同名读者都叫 A，现有的 count 会如何记录他们？  \n怎样改造字典的键，才能分别统计两人的借阅次数？",
+      "imported": false,
+      "similarity": 0.5518114317772542,
+      "chunks": [
+        {
+          "id": "python:python.pdf:1:chunk:0",
+          "start": 0,
+          "end": 781,
+          "content": "循图  \nPython 程序设计  \n01 / 03  \nPython 数据结构  \nBuilt-in collections: list, tuple, dict, set  \n概念  \n记录顺序、成员还是次数？  \n列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。  \n原理  \n按位置取值，按键查找  \n集合 set 只保留不同的元素。字典 dict 把键映射到值，可用人名查借阅次数。  \n查找时，字典和集合先按哈希值定位，再比较键或元素是否相等。  \n它们要求键或元素可哈希。哈希分布良好时，查找的平均时间为 O(1)。  \n注意点  \n集合不能还原借阅顺序  \n直接用 set 去重，不保证按首次出现的顺序返回读者。  \n在 Python 3.7 及以上，可用 list(dict.fromkeys(log)) 得到 [\"A\", \"B\"]。  \n例子  \n三次借阅，来了几个人？  \nlog = [\"A\", \"B\", \"A\"]  \npeople = set(log)  \ncount = {}  \nfor name in log:  \n    count[name] = count.get(name, 0) + 1  \n要回答的问题  \n表达式  \n结果  \n借了几次？  \nlen(log)  \n3  \n来了几人？  \nlen(people)  \n2  \nA 借了几次？  \ncount[\"A\"]  \n2  \n第一次遇到 A，get 用默认值 0 开始计数。  \n第三条记录仍是 A，同一个键的值从 1 变成 2。  \n思考题  \n两位同名读者都叫 A，现有的 count 会如何记录他们？  \n怎样改造字典的键，才能分别统计两人的借阅次数？",
+          "source": "Python 程序设计 · python.pdf · 第 1 页",
+          "sha256": "e1b6583ac0605e4475325ef235a7e2fbd17a59c39ed6f7e3733dceb42a9a8cd7",
+          "matched_terms": [
+            "list",
+            "tuple",
+            "元组"
+          ],
+          "score": 0.5
+        }
+      ]
+    }
+  ],
+  "verified": {
+    "method": "Python 原文匹配与快照摘要，非模型自评",
+    "quotes": [
+      {
+        "quote": "列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。",
+        "matched": true,
+        "sources": [
+          "Python 程序设计 · python.pdf · 第 1 页"
+        ]
+      }
+    ],
+    "citation_valid": true,
+    "evidence": [
+      {
+        "source": "Python 程序设计 · python.pdf · 第 1 页",
+        "sha256": "e1b6583ac0605e4475325ef235a7e2fbd17a59c39ed6f7e3733dceb42a9a8cd7"
+      }
+    ],
+    "requires_human": "请人工判断讲解与引文是否相符；面试点评需对照实际回答和量表。"
+  },
+  "steps": [
+    {
+      "id": 1,
+      "record_id": "a015c52775134842956fbb6d4f93de2c",
+      "action": "独立核验",
+      "before_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页",
+      "after_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页",
+      "note": "自动 smoke 合成操作，不代表真人核验；依据 python.pdf 第 1 页。",
+      "created_at": "2026-12-27T08:45:33.320646Z"
+    },
+    {
+      "id": 2,
+      "record_id": "a015c52775134842956fbb6d4f93de2c",
+      "action": "人工修正",
+      "before_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页",
+      "after_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页\n\n复习重点：列表可以修改；元组的位置不能重新赋值。",
+      "note": "自动 smoke 合成操作，不代表真人核验；依据 python.pdf 第 1 页。",
+      "created_at": "2026-12-27T08:45:33.324637Z"
+    },
+    {
+      "id": 3,
+      "record_id": "a015c52775134842956fbb6d4f93de2c",
+      "action": "复核",
+      "before_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页\n\n复习重点：列表可以修改；元组的位置不能重新赋值。",
+      "after_text": "课件原文：\n\n> 列表 list 按位置保存元素，能修改，也能保留重复的借阅记录。  \n元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n\n来源：Python 程序设计 · python.pdf · 第 1 页\n\n复习重点：列表可以修改；元组的位置不能重新赋值。",
+      "note": "自动 smoke 合成操作，不代表真人核验；依据 python.pdf 第 1 页。",
+      "created_at": "2026-12-27T08:45:33.328646Z"
+    }
+  ],
+  "diff": "--- 原始建议\n+++ 人工修正\n@@ -4,3 +4,5 @@\n 元组 tuple 的各位置不能重新赋值，适合表示一条记录，如 (单号, 工具号)。\n \n 来源：Python 程序设计 · python.pdf · 第 1 页\n+\n+复习重点：列表可以修改；元组的位置不能重新赋值。"
+}

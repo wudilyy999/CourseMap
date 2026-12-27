@@ -6,7 +6,8 @@ import sys
 
 
 if getattr(sys, 'frozen', False):
-    DEFAULT_DB = Path.home() / 'Library' / 'Application Support' / 'CourseMap' / 'xuntu.sqlite3'
+    from .config import APP_DATA
+    DEFAULT_DB = APP_DATA / 'xuntu.sqlite3'
 else:
     DEFAULT_DB = Path(__file__).resolve().parent.parent / 'data' / 'xuntu.sqlite3'
 
