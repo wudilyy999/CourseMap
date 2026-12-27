@@ -1,5 +1,7 @@
 # 循图 CourseMap
 
+> **完整演示数据**：仓库现附 `test / 12345678` 演示账号及全部83份课件的数据库分卷。首次使用先运行 `python tools/restore_demo_database.py`，再运行 `python main.py`；已有数据库不会覆盖。详见[数据库还原说明](resources/demo_database/README.md)。
+
 从一份岗位描述出发，找出要补的知识点，核对课件原页，再用模拟面试和换题复测检验理解。基于 Python、PySide6 和 SQLite，默认离线运行，无需模型或密钥。
 
 ![循图学习工作台](evidence/screens/10_dashboard.png)
