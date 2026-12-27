@@ -13,6 +13,7 @@ from .. import coach_store
 from ..coach import Coach, ROLES, STAGES, STATUS, related
 from ..engine import planning
 from ..engine.agent import DecisionAPI
+from ..example_jds import EXAMPLE_JOBS
 from ..tasks import AsyncTask
 from ..icons import glyph
 from ..widgets import Page, TrailBanner, button, card, feedback, label
@@ -240,7 +241,7 @@ class CoachPage(Page):
         index.setContentsMargins(0, 0, 0, 0)
         index.setSpacing(3)
         index.addWidget(label('快速查看', 'smallMuted', False))
-        for title, icon, target in [('岗位依据', 'search', 'evidence'), ('能力记录', 'history', 'record')]:
+        for title, icon, target in [('能力记录', 'history', 'record')]:
             jump = action(title, lambda checked=False, key=target: self.plan.scrollToAnchor(key), icon, 'textButton')
             jump.setStyleSheet('text-align:left;')
             index.addWidget(jump)
@@ -509,7 +510,6 @@ class CoachPage(Page):
                              f'{escape(match["platform"])} / {escape(match["title"])}</a>　'
                              f'关联：{escape("、".join(match["matches"]))}（非企业原题）</p>')
             parts.append(DIVIDER)
-        parts.append('<h3><a name="evidence"></a>岗位证据 · 原文与推断</h3><p>' + text_html(v['profile']['evidence']) + '</p>')
         if len(plan) > len(today):
             parts.append('<h3>后续安排</h3>')
             for item in plan[len(today):]:
@@ -573,7 +573,7 @@ class CoachPage(Page):
 
     def sample_job(self):
         self.run(lambda v, a: self.service.analyze_job('数据分析实习 · 自编示例',
-                 '分析不同渠道的新客转化，熟悉 SQL 和 Pandas，能解释指标波动。'),
+                 EXAMPLE_JOBS[0]['description']),
                  lambda job: self.refresh(), new_job=True)
 
     def apply(self):
@@ -816,7 +816,10 @@ class CoachPage(Page):
 
     def course(self):
         point = self.engine.bank[self.selected()['case_id']]['point']
-        target = {'job_id': self.view['job_id'], 'course_id': point.split('.')[0]}
+        target = {'job_id': self.view['job_id']}
+        linked = self.service.linked_courses(point)
+        if linked:
+            target['course_id'] = linked[0]
         if any(p['id'] == point for p in self.service.require_job()['knowledge_points']):
             target['point_id'] = point
         self.go('learning', target)

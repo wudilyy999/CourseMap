@@ -1,5 +1,6 @@
 """将课件按原页存入可编辑的 Markdown；从当前已发布正文离线检索，不另存索引。"""
 from collections import Counter
+from functools import lru_cache
 from math import log, sqrt
 import logging
 import os
@@ -14,6 +15,7 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from .topics import COURSES, TOPICS
+from .course_lexicon import canonical_terms
 
 
 def page_chunks(material, limit=900):
@@ -38,7 +40,7 @@ def page_chunks(material, limit=900):
 
 def select_chunks(material, query, top_k=3):
     """页级召回后在页内按查询词和改写词进行块级筛选。"""
-    terms = set(_terms(_normalize(query + ' ' + ' '.join(rewrite(query)))))
+    terms = set(_terms(_normalize(canonical_terms(query) + ' ' + ' '.join(rewrite(query)))))
     chunks = page_chunks(material)
     for chunk in chunks:
         tokens = set(_terms(_normalize(chunk['content'])))
@@ -138,6 +140,7 @@ _STOP = frozenset('''处理 设计 the is are to do does how what why when
     of on in for and or with can you explain please use using an this that'''.split())
 
 
+@lru_cache(maxsize=12000)
 def _normalize(text):
     text = normalize('NFKC', text).casefold()
     # PDF 中排版空白会拆开中文词，连字符、下划线则常用于连接英文单词。
@@ -145,6 +148,7 @@ def _normalize(text):
     return re.sub(r'[\s_‐‑–-]+', ' ', text).strip()
 
 
+@lru_cache(maxsize=12000)
 def _terms(text):
     """汉字二元组 + 英文整词，过滤纯数字、单字及提问套话。"""
     counts = Counter()
@@ -308,7 +312,7 @@ class Retriever:
 
         check_time()
         raw = query
-        query = _normalize(query)
+        query = _normalize(canonical_terms(query))
         terms = _terms(query)
         targets = TOPICS.keys() & set(knowledge_point_ids)
         general = query if not targets and query in _GENERAL else None

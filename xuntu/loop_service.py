@@ -85,19 +85,22 @@ class LearningLoopMixin:
             user = self._guard(stamp, conn, Permission.OWN_HISTORY)
             return review_service.revise(conn, user['id'], record_id, action, text, note)
 
-    def search_knowledge(self, query, *, scope='all', course_id=None, point_id=None):
+    def search_knowledge(self, query, *, scope='all', course_id=None, point_id=None, imported_only=False):
         """范围必须显式选择，无结果时不静默扩大范围。"""
         if not isinstance(query, str) or not 1 <= len(query.strip()) <= 1000:
             raise ValueError('请输入 1～1000 字问题。')
         if scope not in ('all', 'course', 'point'):
             raise ValueError('未知检索范围。')
-        job, catalog = self.require_job(), self.list_courses()
+        job, catalog = self.require_job(), self.learning_catalog()
         if scope != 'all':
             if not course_id:
                 raise ValueError('请先选择课程。')
             catalog = [c for c in catalog if c['id'] == course_id]
         if scope == 'point':
             self._linked_point(job, course_id, point_id)
+        if imported_only:
+            from .engine.course_links import imported_catalog
+            catalog = imported_catalog(catalog, self.imported_documents())
         pages = self.gateway.search(query.strip(), [point_id] if scope == 'point' else [], catalog)
         from .engine.retrieval import select_chunks
         for page in pages:

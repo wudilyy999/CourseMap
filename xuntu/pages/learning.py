@@ -2,13 +2,14 @@ from PySide6.QtCore import Qt, QSignalBlocker, QSize
 from PySide6.QtGui import QColor, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit,
-    QDialog, QLabel, QProgressBar, QSplitter, QTabWidget, QVBoxLayout, QWidget, QStyle, QStyledItemDelegate,
+    QProgressBar, QSplitter, QTabWidget, QVBoxLayout, QWidget, QStyle, QStyledItemDelegate,
 )
 
 from ..icons import glyph
 from ..tasks import AsyncTask
 from ..widgets import Page, button, card, label, feedback, EmptyState
 from ._reading import Reader, text_html
+from .pdf_reader import PdfReader
 
 
 class CourseRow(QStyledItemDelegate):
@@ -66,13 +67,22 @@ class LearningPage(Page):
         self.point_selector.setAccessibleName("岗位知识点")
         self.point_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.point_selector.setMinimumWidth(160)
+        self.point_selector.setMaximumWidth(220)
+        self.keywords = QLineEdit()
+        self.keywords.setPlaceholderText('输入关键词，回车检索课件')
+        self.keywords.setMaxLength(1000)
+        self.keywords.setClearButtonEnabled(True)
+        self.keywords.setAccessibleName('课件检索关键词')
+        self.keywords.returnPressed.connect(self.retrieve_materials)
+        self.keywords.textChanged.connect(self.update_controls)
         self.retrieve = button("检索资料", self.retrieve_materials)
         self.retrieve.setIcon(glyph("search"))
-        point_row.addWidget(label("知识点", "smallMuted", False))
-        point_row.addWidget(self.point_selector, 1)
+        point_row.addWidget(self.keywords, 1)
+        point_row.addWidget(self.point_selector)
         self.scope = QComboBox()
         for title, key in (('当前知识点', 'point'), ('当前课程', 'course'), ('全部课程', 'all')):
             self.scope.addItem(title, key)
+        self.scope.setCurrentIndex(2)
         self.scope.setToolTip('检索与问答使用所选范围；无结果时可以手动扩大范围。')
         point_row.addWidget(self.scope)
         point_row.addWidget(self.retrieve)
@@ -118,10 +128,21 @@ class LearningPage(Page):
         self.tabs = QTabWidget()
         self.tabs.setObjectName("readingTabs")
         self.tabs.setMinimumHeight(186)
-        self.content, self.lecture, self.materials_browser = Reader(), Reader(), Reader()
+        self.content = PdfReader()
+        pdf_tab = QWidget()
+        pdf_layout = QVBoxLayout(pdf_tab)
+        pdf_layout.setContentsMargins(0, 0, 0, 0)
+        self.document_selector = QComboBox()
+        self.document_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.document_selector.setMinimumContentsLength(10)
+        self.document_selector.setAccessibleName('PDF 课件选择')
+        self.document_selector.currentIndexChanged.connect(self.open_pdf)
+        pdf_layout.addWidget(self.document_selector)
+        pdf_layout.addWidget(self.content, 1)
+        self.lecture, self.materials_browser = Reader(), Reader()
         self.originals = {}
         self.materials_browser.anchorClicked.connect(self.preview_original)
-        self.tabs.addTab(self.content, "课程正文")
+        self.tabs.addTab(pdf_tab, "PDF 原页")
         self.tabs.addTab(self.lecture, "学习讲义")
         self.tabs.addTab(self.materials_browser, "检索资料")
         qa = QWidget()
@@ -184,6 +205,7 @@ class LearningPage(Page):
         self.context = None
         self.points.clear()
         self.search.clear()
+        self.keywords.clear()
         with QSignalBlocker(self.courses), QSignalBlocker(self.point_selector):
             self.courses.clear()
             self.point_selector.clear()
@@ -199,7 +221,10 @@ class LearningPage(Page):
         self.feedback.clear()
         self.back_button.hide()
         self.question.clear()
-        for browser in (self.content, self.lecture, self.materials_browser, self.qa_browser):
+        self.content.clear()
+        with QSignalBlocker(self.document_selector):
+            self.document_selector.clear()
+        for browser in (self.lecture, self.materials_browser, self.qa_browser):
             browser.clear()
         self.tabs.setCurrentIndex(0)
         self.tabs.hide()
@@ -207,7 +232,7 @@ class LearningPage(Page):
         has_job = bool(self.context and self.context[1])
         self.no_job.setVisible(not has_job)
         self.empty_state.setVisible(has_job)
-        self.point_bar.setVisible(bool(self.points))
+        self.point_bar.show()
         self.view_job.setVisible(has_job)
         self.course_title.setText("选择一门课程")
         self.update_controls()
@@ -235,12 +260,17 @@ class LearningPage(Page):
         self.target.setText(f"目标岗位 · {job['title']}" if job else "浏览课程目录，按目标岗位匹配学习内容。")
         with QSignalBlocker(self.point_selector):
             self.point_selector.clear()
-            self.point_selector.setPlaceholderText("选择知识点，定位相关课程" if self.points else "暂无岗位知识点")
+            self.point_selector.setPlaceholderText("可选：岗位知识点" if self.points else "暂无岗位知识点")
             for p in self.points.values():
                 self.point_selector.addItem(p["title"], p["id"])
             self.point_selector.setCurrentIndex(self.point_selector.findData(point_id) if point_id else -1)
         self.clear_reader()
-        available = self.service.list_courses()
+        documents = self.service.imported_documents()
+        counts = {}
+        for document in documents:
+            cid = document['course_id']
+            counts[cid] = counts.get(cid, 0) + 1
+        available = [{**c, 'source_count': counts[c['id']]} for c in self.service.list_courses() if c['id'] in counts]
         records = {r["course_id"]: r for r in self.service.own_learning() if r["job_id"] == context[1]}
         recommended = set(job.get("course_ids", []))
         self.course_count.setText(f"{len(available)} 门")
@@ -277,7 +307,7 @@ class LearningPage(Page):
         elif point_id:
             feedback(self.feedback, "该知识点没有已发布的课程，可以先检索资料。")
         elif not available:
-            feedback(self.feedback, "暂无已发布课程。")
+            feedback(self.feedback, "暂无已导入的 PDF 课件，请联系管理员导入真实资料。")
         if target.get("interview_id") or target.get("from_history") or target.get("review_title"):
             self.review_context = target
             source = "历史记录" if target.get("from_history") else "面试复习"
@@ -345,7 +375,8 @@ class LearningPage(Page):
     def set_item_text(item, status, recommended):
         course = item.data(Qt.ItemDataRole.UserRole)
         suffix = " · 推荐" if recommended else ""
-        item.setText(f"{course['title']}\n{course['tag']} · {status}{suffix}")
+        provenance = f" · PDF {course.get('source_count', 0)} 份"
+        item.setText(f"{course['title']}\n{status}{suffix}{provenance}")
 
     def open_item(self, item, point_id, tab=0):
         self.clear_reader()
@@ -370,17 +401,37 @@ class LearningPage(Page):
         self.course_title.setText(course["title"])
         self.empty_state.hide()
         self.tabs.show()
-        for browser in (self.content, self.lecture, self.materials_browser, self.qa_browser):
+        for browser in (self.lecture, self.materials_browser, self.qa_browser):
             browser.set_size(size)
-        self.content.show_markdown(course["content"])
-        self.course_title.setVisible(self.content.document().firstBlock().text().strip() != course["title"])
+        self.course_title.show()
+        evidence = next((e for e in self.points.get(point_id, {}).get('course_evidence', [])
+                         if e['course_id'] == self.selected), None)
+        with QSignalBlocker(self.document_selector):
+            for document in self.service.imported_documents(self.selected):
+                self.document_selector.addItem(document['file_name'], document['id'])
+            if evidence:
+                self.document_selector.setCurrentIndex(self.document_selector.findText(evidence['file_name']))
+        self.open_pdf()
+        if evidence and self.content.document is not None:
+            self.content.page.setValue(evidence['page_number'])
         self.lecture.show_markdown(record["lecture"] or "点击下方的“生成讲义”，根据当前知识点整理课件。")
         self.materials_browser.setPlainText("点击上方的“检索资料”，查看课件原文和出处。")
         if not point_id:
-            feedback(self.feedback, "未关联岗位知识点，仍可阅读正文并记录进度。")
+            feedback(self.feedback, "可逐页阅读 PDF，或输入关键词检索真实课件。")
         self.update_controls()
         self.tabs.setCurrentIndex(tab if point_id else 0)
         self.changed.emit()
+
+    def open_pdf(self, index=None):
+        document_id = self.document_selector.currentData()
+        if not document_id:
+            self.content.clear()
+            return
+        try:
+            self.content.load_pdf(self.service.imported_pdf(document_id))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.content.clear()
+            feedback(self.feedback, f'无法打开 PDF：{exc}', 'error')
 
     def update_controls(self):
         ready = not self.task.busy
@@ -392,14 +443,15 @@ class LearningPage(Page):
         self.complete.setVisible(bool(self.selected) and self.tabs.currentIndex() != self.qa_index)
         self.search.setEnabled(ready)
         self.point_selector.setEnabled(ready and bool(self.points))
-        self.retrieve.setEnabled(ready and bool(point))
+        self.keywords.setEnabled(ready)
+        self.retrieve.setEnabled(ready and bool(self.keywords.text().strip() or point))
         self.generate.setEnabled(ready and matched)
         self.complete.setEnabled(ready and bool(self.selected) and not self.completed)
         self.complete.setText("已完成" if self.completed else "标记已完成")
         self.question.setReadOnly(not ready or not matched)
         self.ask_button.setEnabled(ready and matched)
         for index in (1, 2, self.qa_index):
-            self.tabs.setTabVisible(index, matched or (index == 2 and not self.selected))
+            self.tabs.setTabVisible(index, matched or index == 2)
         self.tabs.setTabEnabled(self.qa_index, matched)
         self.tabs.setTabEnabled(0, bool(self.selected))
         self.tabs.setTabEnabled(1, bool(self.selected))
@@ -414,19 +466,27 @@ class LearningPage(Page):
         feedback(self.feedback, message)
 
     def retrieve_materials(self):
+        if self.task.busy:
+            return
         point_id = self.point_selector.currentData()
-        if point_id:
-            query = self.question.toPlainText().strip() or self.point_selector.currentText()
-            scope, course_id = self.scope.currentData(), self.selected
-            self.start_request(lambda: self.service.search_knowledge(query, scope=scope, course_id=course_id, point_id=point_id),
-                               self.materials_ready, '正在按所选范围召回原页并筛选片段…')
+        query = self.keywords.text().strip() or (self.point_selector.currentText() if point_id else '')
+        if not query:
+            feedback(self.feedback, '请输入搜索关键词。', 'error')
+            return
+        scope, course_id = self.scope.currentData(), self.selected
+        if scope == 'point' and not point_id:
+            feedback(self.feedback, '请先选择知识点，或将检索范围切换为全部课程。', 'error')
+            return
+        self.start_request(lambda: self.service.search_knowledge(query, scope=scope, course_id=course_id,
+                           point_id=point_id, imported_only=True), self.materials_ready,
+                           '正在检索真实课件原页…')
 
     def materials_ready(self, result):
         self.empty_state.hide()
         self.tabs.show()
         self.tabs.setCurrentIndex(2)
         if not self.selected:
-            self.course_title.setText(self.point_selector.currentText())
+            self.course_title.setText(result.get('query', '课件检索'))
             self.course_title.show()
         self.originals.clear()
         materials = result["materials"]
@@ -439,12 +499,10 @@ class LearningPage(Page):
             score = material.get("similarity")
             match = f"　匹配度：{score:.3f}" if isinstance(score, (int, float)) else ""
             link = ''
-            path = self.service.original_source(material)
-            if path:
+            if material.get('file_name', '').lower().endswith('.pdf'):
                 uri = f'coursemap:page-{i}'
                 self.originals[uri] = material
-                action = '核对原页' if path.suffix == '.pdf' else '打开原始幻灯片'
-                link = f'　<a href="{uri}">{action}</a>'
+                link = f'　<a href="{uri}">查看 PDF 第 {material["page_number"]} 页</a>'
             sections.append(f"<h2>{i}. {text_html(material['title'])}</h2>"
                             f"<p class='source'>来源：{text_html(material['source'])}{match}{link}</p>"
                             f"<p>{text_html(material['content'])}</p>")
@@ -455,38 +513,24 @@ class LearningPage(Page):
         feedback(self.feedback, f"已找到 {len(materials)} 份资料。", "success")
 
     def preview_original(self, url):
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QDesktopServices, QImage, QPixmap
         material = self.originals.get(url.toString())
-        path = self.service.original_source(material) if material else None
-        if not path:
-            feedback(self.feedback, '无法核对原件，请重新检索。', 'error')
+        if not material:
+            feedback(self.feedback, '请重新检索后打开原页。', 'error')
             return
-        if path.suffix == '.pptx':
-            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(path))):
-                feedback(self.feedback, '没有可用的演示文稿查看器，请阅读检索正文。', 'error')
+        documents = self.service.imported_documents(material['course_id'])
+        document = next((d for d in documents if d['file_name'] == material['file_name']), None)
+        item = self.find_course(material['course_id'])
+        if not document or item is None:
+            feedback(self.feedback, '课件已下架，请重新检索。', 'error')
             return
-        try:
-            import pymupdf
-            with pymupdf.open(path) as doc:
-                page = doc[material['page_number'] - 1]
-                zoom = 1800 / max(page.rect.width, page.rect.height)
-                pixels = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-                image = QImage(pixels.samples, pixels.width, pixels.height, pixels.stride,
-                               QImage.Format.Format_RGB888).copy()
-            dialog = QDialog(self)
-            dialog.setWindowTitle(material['source'])
-            layout = QVBoxLayout(dialog)
-            layout.addWidget(label(material['source'], 'sectionTitle'))
-            view = QLabel()
-            bounds = self.window().size() * 0.82
-            view.setPixmap(QPixmap.fromImage(image).scaled(bounds, Qt.AspectRatioMode.KeepAspectRatio,
-                                                          Qt.TransformationMode.SmoothTransformation))
-            layout.addWidget(view)
-            layout.addWidget(button('返回检索资料', dialog.accept, True))
-            dialog.exec()
-        except (OSError, RuntimeError, ValueError, IndexError):
-            feedback(self.feedback, '无法显示该页，请检查课件是否可读。', 'error')
+        if self.selected != material['course_id']:
+            self.open_item(item, None)
+        if self.selected != material['course_id']:
+            return
+        index = self.document_selector.findData(document['id'])
+        self.document_selector.setCurrentIndex(index)
+        self.tabs.setCurrentIndex(0)
+        self.content.page.setValue(material['page_number'])
 
     def generate_lecture(self):
         course_id, point_id = self.selected, self.point_selector.currentData()

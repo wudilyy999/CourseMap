@@ -1,8 +1,8 @@
 """演示素材；所有分析和面试反馈均为模拟结果。"""
 
-SAMPLE_JD = """岗位：Python 开发工程师
-岗位职责：参与后端接口开发、数据库查询与系统维护。
-任职要求：掌握 Python 基础、异常处理、SQL、HTTP 接口及团队协作。"""
+from .example_jds import EXAMPLE_JOBS
+
+SAMPLE_JD = EXAMPLE_JOBS[1]['description']
 
 COURSES = [
     {

@@ -8,13 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from .. import coach_store
 from ..icons import glyph
 from ..widgets import Page, TrailBanner, button, card, display_time, divider, label
-
-
-EXAMPLES = (
-    ('数据分析实习生', 'SQL、Pandas、业务指标', '跟踪新客转化，分析不同渠道的指标波动。要求熟悉 SQL 查询和 Pandas 数据清洗，能用 Python 进行数据分析。'),
-    ('Python 后端工程师', '接口设计、HTTP、数据库', '使用 Python 开发后端服务，设计 HTTP 接口，处理网络异常。要求掌握 Python 数据结构、SQL 查询与数据库事务。'),
-    ('机器学习实习生', '模型训练、SVM、交叉验证', '训练分类模型，分析验证集上的误差。要求熟悉支持向量机 SVM 和交叉验证，能使用 Python 和 Pandas 清洗数据。'),
-)
+from ..example_jds import EXAMPLES
 
 
 class _Ring(QWidget):
@@ -140,7 +134,7 @@ class DashboardPage(Page):
     def _first_steps(self):
         area, main, side = self._split()
         main.addWidget(label('用示例岗位试一试', 'sectionTitle', False))
-        main.addWidget(label('选一个方向，修改示例后再分析。', 'muted'))
+        main.addWidget(label('参考公开招聘职责整理的练习 JD；包含必需项、加分项与练习交付，可修改后分析。', 'muted'))
         icons = [('dashboard', '#087963', '#e3f3ee'), ('job', '#4576ba', '#eaf1fc'),
                  ('spark', '#c96630', '#fff0df')]
         for i, ((title, detail, desc), icon) in enumerate(zip(EXAMPLES, icons)):

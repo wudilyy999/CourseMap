@@ -81,7 +81,9 @@ class SQLiteService(AuthService):
     def list_courses(self):
         with self.db.transaction() as conn:
             self.require_permission(conn, Permission.LEARN)
-            return [dict(row) for row in conn.execute("SELECT * FROM courses WHERE published = 1 ORDER BY rowid")]
+            return [dict(row) for row in conn.execute('''SELECT c.*,
+                (SELECT count(*) FROM document_sources d WHERE d.course_id=c.id) AS source_count
+                FROM courses c WHERE published=1 ORDER BY c.rowid''')]
 
     def admin_courses(self):
         with self.db.transaction() as conn:

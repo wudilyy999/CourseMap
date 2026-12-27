@@ -69,7 +69,8 @@ def related(case, sources):
 def _page_tool(service, case):
     def search():
         topic = case['point']
-        catalog = [c for c in service.list_courses() if c['id'] == topic.split('.')[0]]
+        linked = service.linked_courses(topic)
+        catalog = [c for c in service.learning_catalog() if c['id'] in linked]
         pages = service.gateway.search(TOPICS[topic][0], [topic], catalog)
         for page in pages:
             quote = case.get('quote', '')

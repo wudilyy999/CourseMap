@@ -9,7 +9,7 @@ from ..tasks import AsyncTask
 from ..engine.analysis import LEVELS
 from ..engine.planning import profile
 from ..coach import ROLES
-from ..data import SAMPLE_JD
+from ..example_jds import EXAMPLE_JOBS
 from ._reading import Reader, text_html
 from ..widgets import Page, button, card, label, feedback
 
@@ -25,11 +25,23 @@ class JobPage(Page):
         box.setContentsMargins(20, 18, 20, 20)
         heading = QHBoxLayout()
         heading.addWidget(label("招聘信息", "sectionTitle"), 1)
+        box.addLayout(heading)
+        examples = QHBoxLayout()
+        examples.addWidget(label('示例岗位', 'muted', False))
+        self.example_selector = QComboBox()
+        self.example_selector.setAccessibleName('选择示例岗位')
+        self.example_selector.setMinimumWidth(0)
+        self.example_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.example_selector.setMinimumContentsLength(6)
+        for job in EXAMPLE_JOBS:
+            self.example_selector.addItem(job['title'], job['id'])
+        self.example_selector.setCurrentIndex(1)
+        self.example_selector.setToolTip('选择后点击“填入示例”；只替换输入，点击开始分析后才更新当前岗位。')
+        examples.addWidget(self.example_selector, 1)
         self.sample_button = button("填入示例", self.fill_sample)
         self.sample_button.setObjectName("textButton")
-        self.sample_button.setVisible(service.demo)
-        heading.addWidget(self.sample_button)
-        box.addLayout(heading)
+        examples.addWidget(self.sample_button)
+        box.addLayout(examples)
         self.title = QLineEdit()
         self.title.setPlaceholderText("例如：Python 开发工程师")
         self.title.setClearButtonEnabled(True)
@@ -88,15 +100,17 @@ class JobPage(Page):
         box.addWidget(self.status)
         row = QHBoxLayout()
         row.setSpacing(6)
-        self.to_learning = button("前往学习", lambda: self.open_target("learning"), True)
+        self.to_learning = button("前往学习", lambda: self.open_target("learning"))
         self.to_interview = button("面试练习", lambda: self.open_target("interview"))
-        self.to_coach = button("制定计划", lambda: self.open_target("coach"))
-        self.to_coach.setObjectName("textButton")
+        for action in (self.to_learning, self.to_interview):
+            action.setObjectName('quietButton')
+        self.to_coach = button("设定学习计划", lambda: self.open_target("coach"), True)
+        self.to_coach.setIcon(glyph('compass', '#ffffff'))
         self.to_coach.setToolTip("在备考教练中制定个人计划、参加情境面试")
-        row.addWidget(self.to_coach)
-        row.addStretch()
-        row.addWidget(self.to_interview)
         row.addWidget(self.to_learning)
+        row.addWidget(self.to_interview)
+        row.addStretch()
+        row.addWidget(self.to_coach)
         box.addLayout(row)
         split.addWidget(entry)
         split.addWidget(result)
@@ -127,15 +141,21 @@ class JobPage(Page):
             if job:
                 self.render_result(job)
         example = payload.get("example") if isinstance(payload, dict) else None
-        if (not job and isinstance(example, (tuple, list)) and len(example) == 2
+        if (isinstance(example, (tuple, list)) and len(example) == 2
                 and all(isinstance(value, str) for value in example)):
             self.apply_example(*example)
         self.check_dirty()
 
     def fill_sample(self):
-        self.apply_example("Python 开发工程师", SAMPLE_JD)
+        if self.task.busy:
+            return
+        selected = next((j for j in EXAMPLE_JOBS if j['id'] == self.example_selector.currentData()), None)
+        if selected:
+            self.apply_example(selected['title'], selected['description'])
 
     def apply_example(self, title, description):
+        if self.task.busy:
+            return
         draft = (self.title.text(), self.description.toPlainText())
         if draft == (title, description):
             return
@@ -148,6 +168,9 @@ class JobPage(Page):
                 return
         self.title.setText(title)
         self.description.setPlainText(description)
+        match = next((i for i, job in enumerate(EXAMPLE_JOBS) if job['description'] == description), None)
+        if match is not None:
+            self.example_selector.setCurrentIndex(match)
 
     def check_dirty(self):
         current = (self.title.text().strip(), self.description.toPlainText().strip())
@@ -181,6 +204,7 @@ class JobPage(Page):
         self.pending = (self.title.text(), self.description.toPlainText())
         self.analyze_button.setEnabled(False)
         self.sample_button.setEnabled(False)
+        self.example_selector.setEnabled(False)
         self.loading.show()
         self.title.setEnabled(False)
         self.description.setEnabled(False)
@@ -195,6 +219,7 @@ class JobPage(Page):
     def restore_controls(self):
         self.analyze_button.setEnabled(True)
         self.sample_button.setEnabled(True)
+        self.example_selector.setEnabled(True)
         self.loading.hide()
         self.title.setEnabled(True)
         self.description.setEnabled(True)
@@ -259,7 +284,10 @@ class JobPage(Page):
     def open_target(self, page):
         job = self.service.job
         if job:
-            self.go(page, {"job_id": job["id"]})
+            payload = {'job_id': job['id']}
+            if page == 'coach':
+                payload['plan'] = True
+            self.go(page, payload)
 
     def locate(self, url):
         if url.scheme() != 'quote' or not url.path().isdigit():
@@ -321,7 +349,9 @@ class JobPage(Page):
                 parts.append(f"<p>岗位原文：{text_html(quote)}</p>")
                 evidence[quote] = f"同第 {i} 个知识点"
             matched = '、'.join(courses[cid] for cid in point["course_ids"] if cid in courses)
-            parts.append(f"<p class='source'>课程：{text_html(matched) or '暂无已发布课程'}</p>")
+            parts.append(f"<p class='source'>课程：{text_html(matched) or '真实课件暂未覆盖'}</p>")
+            for source in point.get('course_evidence', [])[:2]:
+                parts.append(f"<p class='source'>关联依据：{text_html(source['file_name'])} · 第 {source['page_number']} 页</p>")
         if duties:
             parts.append("<h2>岗位职责</h2>")
             for i, duty in enumerate(duties, 1):
@@ -345,6 +375,8 @@ class JobPage(Page):
         self.has_points = False
         self.analyze_button.setEnabled(True)
         self.sample_button.setEnabled(True)
+        self.example_selector.setEnabled(True)
+        self.example_selector.setCurrentIndex(1)
         self.loading.hide()
         self.title.setEnabled(True)
         self.description.setEnabled(True)

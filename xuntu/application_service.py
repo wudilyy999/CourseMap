@@ -149,7 +149,29 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
         if job:
             artifact = self._get_artifact(conn, user_id, 'analysis', job['id'])
             job.update(artifact or {'summary': '旧版岗位，请重新分析以获取知识点。', 'knowledge_points': [], 'mode': 'legacy'})
-        return job
+        return self._course_links(conn, job) if job else None
+
+    def _course_links(self, conn, job):
+        from .engine.course_links import relink
+        documents = [dict(r) for r in conn.execute(
+            'SELECT d.course_id,d.file_name FROM document_sources d JOIN courses c ON c.id=d.course_id '
+            "WHERE c.published=1 AND lower(d.file_name) LIKE '%.pdf'")]
+        if not documents or not job.get('knowledge_points'):
+            return job
+        catalog = [dict(r) for r in conn.execute('SELECT id,title,content FROM courses WHERE published=1')]
+        return relink(job, catalog, documents)
+
+    def learning_catalog(self):
+        from .engine.course_links import imported_catalog
+        catalog, documents = self.list_courses(), self.imported_documents()
+        return imported_catalog(catalog, documents) if documents else catalog
+
+    def linked_courses(self, point_id):
+        with self.db.transaction() as conn:
+            self.require_permission(conn, Permission.LEARN)
+            result = self._course_links(conn, {'knowledge_points': [
+                {'id': point_id, 'course_ids': [point_id.partition('.')[0]]}]})
+            return result['knowledge_points'][0]['course_ids']
 
     def get_job(self, job_id):
         with self.db.transaction() as conn:
@@ -158,8 +180,8 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             if row is None:
                 raise ValueError('岗位不存在或无权访问。')
             artifact = self._get_artifact(conn, user['id'], 'analysis', job_id) or {}
-            return {'id': row['id'], 'title': row['title'], 'description': row['description'],
-                    'skills': json.loads(row['skills_json']), 'course_ids': json.loads(row['course_ids_json']), **artifact}
+            return self._course_links(conn, {'id': row['id'], 'title': row['title'], 'description': row['description'],
+                    'skills': json.loads(row['skills_json']), 'course_ids': json.loads(row['course_ids_json']), **artifact})
 
     def select_job(self, job_id):
         """只切换所属岗位指针，不复制 JD，不改写创建时间和历史场次。"""
@@ -194,6 +216,7 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             if same and current.get('review_history'):
                 analysis['review_history'] = current['review_history']
                 self._apply_reviews(analysis)
+            analysis = self._course_links(conn, analysis)
             catalog_ids = {r[0] for r in conn.execute('SELECT id FROM courses WHERE published=1')}
             course_ids = list(dict.fromkeys(c for p in analysis['knowledge_points'] for c in p['course_ids'] if c in catalog_ids))
             if same:
@@ -243,6 +266,31 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             self._put_artifact(conn, user['id'], 'analysis', job_id, analysis)
             return self._job(conn, user['id'])
 
+    def imported_documents(self, course_id=None):
+        """只列已发布课程中实际入库的 PDF，排除随包示例。"""
+        with self.db.transaction() as conn:
+            self.require_permission(conn, Permission.LEARN)
+            return [dict(row) for row in conn.execute(
+                'SELECT d.id,d.course_id,d.file_name,d.digest FROM document_sources d '
+                'JOIN courses c ON c.id=d.course_id WHERE c.published=1 '
+                'AND lower(d.file_name) LIKE ? AND (? IS NULL OR d.course_id=?) '
+                'ORDER BY d.rowid', ('%.pdf', course_id, course_id))]
+
+    def imported_pdf(self, document_id):
+        from hashlib import sha256
+        with self.db.transaction() as conn:
+            self.require_permission(conn, Permission.LEARN)
+            row = conn.execute(
+                'SELECT d.original,d.digest FROM document_sources d JOIN courses c ON c.id=d.course_id '
+                'WHERE d.id=? AND c.published=1 AND lower(d.file_name) LIKE ?',
+                (document_id, '%.pdf')).fetchone()
+            if row is None:
+                raise ValueError('该 PDF 不存在或课程已下架。')
+            data, digest = row
+            if sha256(data).hexdigest() != digest:
+                raise ValueError('PDF 完整性校验失败，请联系管理员重新导入。')
+            return data
+
     def original_source(self, material):
         from hashlib import sha256
         original = self._originals.get(material.get('id'))
@@ -285,7 +333,7 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
         point = next((p for p in job['knowledge_points'] if p['id'] == point_id), None)
         if point is None:
             raise ValueError('知识点不属于当前岗位，请重新选择。')
-        materials = self.gateway.search(point['title'], [point_id], [c for c in self.list_courses()
+        materials = self.gateway.search(point['title'], [point_id], [c for c in self.learning_catalog()
                                                            if c['id'] in point['course_ids']])
         with self.db.transaction() as conn:
             self._guard(stamp, conn, Permission.LEARN, job['id'])
@@ -315,7 +363,7 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             return record
 
     def _source_pages(self, course_id, point, query):
-        catalog = [c for c in self.list_courses() if c['id'] == course_id]
+        catalog = [c for c in self.learning_catalog() if c['id'] == course_id]
         materials = self.gateway.search(query, [point['id']], catalog)
         if not materials:
             raise BusinessError('NO_MATERIALS', '没有检索到该知识点的资料，可更换知识点或联系资料负责人。')

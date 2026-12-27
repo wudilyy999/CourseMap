@@ -8,6 +8,7 @@ from ..integration import BusinessError
 from .analysis import LEVELS
 from .retrieval import details_supported, rewrite
 from .topics import TOPICS
+from .course_lexicon import canonical_terms
 
 
 _PRACTICE = {
@@ -76,7 +77,7 @@ _WORDS = re.compile(r'[a-z0-9]+(?:\+\+|#)?|[\u3400-\u9fff]+')
 
 
 def _terms(text, *, question=False):
-    text = normalize('NFKC', text).casefold()
+    text = normalize('NFKC', canonical_terms(text)).casefold()
     text = re.sub(r'(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff])', '', text)
     text = re.sub(r'[\s_‐‑–-]+', ' ', text)
     for pattern, token in _EQUIVALENTS:
