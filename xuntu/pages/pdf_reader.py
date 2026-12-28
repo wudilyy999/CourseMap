@@ -14,7 +14,17 @@ class PdfReader(QWidget):
         self.image = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        row = QHBoxLayout()
+        self.pager = QWidget()
+        self.pager.setObjectName('pager')
+        row = QHBoxLayout(self.pager)
+        row.setSpacing(6)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.fit = button('整页', self.fit_page)
+        self.fit.setCheckable(True)
+        self.fit.setToolTip('切换整页与适合宽度')
+        self.fit.setChecked(False)
+        self.fit.setObjectName('fitPage')
+        self.fit.setAccessibleName('显示完整页面')
         self.previous = button('上一页', lambda: self.page.setValue(self.page.value() - 1))
         self.next = button('下一页', lambda: self.page.setValue(self.page.value() + 1))
         self.page = QSpinBox()
@@ -26,21 +36,36 @@ class PdfReader(QWidget):
         row.addWidget(self.page)
         row.addWidget(self.total)
         row.addWidget(self.next)
-        row.addStretch()
-        layout.addLayout(row)
+        self.page.setFixedWidth(96)
+        self.scroll_margin = 8
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self.scroll.viewport().installEventFilter(self)
+        self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.scroll.setObjectName('paper')
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.canvas = QLabel('请选择 PDF 课件')
         self.canvas.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.scroll.setWidget(self.canvas)
-        layout.addWidget(self.scroll, 1)
+        self.spread = QHBoxLayout()
+        self.spread.addWidget(self.scroll, 1)
+        layout.addLayout(self.spread, 1)
+        self.assistant = None
         self.page.valueChanged.connect(self.render_page)
         self.clear()
 
     def clear(self):
+        if self.assistant:
+            self.assistant.clear()
         if self.document is not None:
             self.document.close()
         self.document = self.image = None
+        self.pages = {}
+        self.fit.hide()
+        self.canvas.setTextFormat(Qt.TextFormat.PlainText)
+        self.canvas.setWordWrap(False)
+        self.page.setPrefix('第 ')
+        self.page.setSuffix(' 页')
         self.canvas.clear()
         self.canvas.setText('请选择 PDF 课件')
         self.page.setEnabled(False)
@@ -55,6 +80,7 @@ class PdfReader(QWidget):
             document.close()
             raise ValueError('PDF 已加密或没有可阅读页面。')
         self.document = document
+        self.fit.show()
         self.page.blockSignals(True)
         self.page.setRange(1, document.page_count)
         self.page.setValue(max(1, min(page, document.page_count)))
@@ -63,7 +89,28 @@ class PdfReader(QWidget):
         self.total.setText(f'/ {document.page_count} 页')
         self.render_page()
 
+    def load_text(self, pages, page, count, slides=False):
+        self.clear()
+        self.pages = pages
+        self.canvas.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        self.canvas.setWordWrap(True)
+        self.page.blockSignals(True)
+        self.page.setRange(1, count)
+        self.page.setValue(page)
+        self.page.setPrefix('幻灯片 ' if slides else '第 ')
+        self.page.setSuffix('' if slides else ' 页')
+        self.page.blockSignals(False)
+        self.page.setEnabled(count > 1)
+        self.total.setText(f'/ {count}')
+        self.render_page()
+
     def render_page(self):
+        if self.pages:
+            self.canvas.setText(self.pages.get(self.page.value()) or '本页无可提取文字，请打开原件。')
+            self.previous.setEnabled(self.page.value() > 1)
+            self.next.setEnabled(self.page.value() < self.page.maximum())
+            self.scroll.verticalScrollBar().setValue(0)
+            return
         if self.document is None:
             return
         try:
@@ -83,10 +130,26 @@ class PdfReader(QWidget):
 
     def fit_page(self):
         if self.image is not None:
-            width = max(100, self.scroll.viewport().width() - 18)
-            self.canvas.setPixmap(QPixmap.fromImage(self.image).scaledToWidth(
-                width, Qt.TransformationMode.SmoothTransformation))
+            width = min(1020, max(100, self.scroll.viewport().width() - self.scroll_margin))
+            height = max(80, self.scroll.viewport().height() - self.scroll_margin)
+            full = self.fit.isChecked()
+            self.fit.setText('适合宽度' if full else '查看整页')
+            self.fit.setAccessibleName(self.fit.text())
+            pixmap = QPixmap.fromImage(self.image)
+            smooth = Qt.TransformationMode.SmoothTransformation
+            self.canvas.setAlignment(Qt.AlignmentFlag.AlignCenter if full else
+                                     Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+            self.canvas.setPixmap(pixmap.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio, smooth)
+                                  if full else pixmap.scaledToWidth(width, smooth))
+
+    def eventFilter(self, watched, event):
+        if event.type() == event.Type.Resize and watched is self.scroll.viewport():
+            QTimer.singleShot(0, self.fit_page)
+        return super().eventFilter(watched, event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        QTimer.singleShot(0, self.fit_page)
+        self.arrange()
+
+    def arrange(self):
+        self.scroll.setVisible(not self.assistant or self.assistant.isHidden() or self.width() >= 720)

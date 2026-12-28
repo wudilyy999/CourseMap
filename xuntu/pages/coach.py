@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QSizePolicy, QSpinBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
-from .. import coach_store
+from .. import coach_learning, coach_store
 from ..coach import Coach, ROLES, STAGES, STATUS, related
 from ..engine import planning
 from ..engine.agent import DecisionAPI
@@ -18,6 +18,7 @@ from ..tasks import AsyncTask
 from ..icons import glyph
 from ..widgets import Page, TrailBanner, button, card, feedback, label
 from ._reading import Reader, text_html
+from .coach_review import ReviewSheet
 
 
 DIVIDER = '<hr style="background-color:#dfe8e5;">'
@@ -105,10 +106,10 @@ class _Cancellable:
 
 class CoachPage(Page):
     def __init__(self, service):
-        super().__init__(service, '备考教练', '从一条岗位要求出发，练习、核对依据，再用新题验证。')
+        super().__init__(service, '备考教练', '从岗位要求定下学习目标，先读课件或课外讲解，再用练习验证。')
         self.body.setSpacing(10)
-        self.title = self.body.itemAt(0).widget()
-        self.subtitle = self.body.itemAt(1).widget()
+        self.title = self.page_title
+        self.subtitle = self.page_hint
         self.task = AsyncTask(self)
         self.stopped = Event()
         self.task.settled.connect(self.unlock)
@@ -120,11 +121,8 @@ class CoachPage(Page):
         self.config.setToolTip('配置云端 AI 接口')
         self.cancel = button('取消请求', self.cancel_request)
         self.cancel.hide()
-        header = QHBoxLayout()
-        header.addWidget(self.title, 1)
         for w in self.mode, self.cancel, self.config:
-            header.addWidget(w)
-        self.body.insertLayout(0, header)
+            self.tools.addWidget(w)
         self.notice = label('', 'feedback')
         self.body.addWidget(self.notice)
         self.tabs = QTabWidget()
@@ -175,15 +173,16 @@ class CoachPage(Page):
     def _plan_tab(self):
         box = self.tab('今日计划')
         self.sample = button('试用数据分析样例', self.sample_job)
-        self.welcome = banner('你想准备什么岗位？', '贴入招聘要求，按你的时间安排第一场练习。',
-                              action('添加目标岗位', lambda: self.go('job'), 'job', 'primary'), self.sample)
+        self.welcome = banner('你想准备什么岗位？', '贴入招聘要求，按你的时间安排学习和练习。',
+                              action('添加目标岗位', lambda: self.go('job'), 'job', 'primary'), self.sample,
+                              action('学习资料库', self.show_study_library, 'search', 'textButton'))
         box.addWidget(self.welcome, 3)
         self.guide, guide = panel()
         steps = QHBoxLayout()
         guide.addStretch()
         guide.addLayout(steps)
         guide.addStretch()
-        for icon, title, text in [('calendar', '安排今日练习', '从岗位原文提取考点，标明推断内容。'),
+        for icon, title, text in [('calendar', '先完成今日学习', '从岗位要求和同岗面经拆解学习目标。'),
                                   ('interview', '独立回答', '先说出你的判断，再对照原句和数据反例。'),
                                   ('history', '换题复测', '到期后换道题，看看能否独立解决。')]:
             step = QVBoxLayout()
@@ -205,8 +204,9 @@ class CoachPage(Page):
         self.plan.anchorClicked.connect(self.pick)
         main.addWidget(self.plan, 1)
         self.recommend = action('教练选题', self.suggest, 'spark', 'textButton')
-        self.begin = action('开始今日练习', self.begin_today, 'play', 'primary')
-        row(main, self.recommend, None, self.begin)
+        self.begin = action('开始今日学习', self.begin_today, 'play', 'primary')
+        library = action('学习资料库', self.show_study_library, 'search', 'textButton')
+        row(main, library, self.recommend, None, self.begin)
 
         self.compare = button('对比岗位', self.compare_jobs)
         self.switch = button('切换岗位', self.switch_job)
@@ -224,7 +224,7 @@ class CoachPage(Page):
         self.role = combo()
         for key, name in ROLES.items():
             self.role.addItem(name, key)
-        side.addWidget(label('练习方向', 'smallMuted'))
+        side.addWidget(label('备考方向', 'smallMuted'))
         side.addWidget(self.role)
         self.days, self.minutes = QSpinBox(), QSpinBox()
         for spin, name, suffix, limit, start in [(self.days, '剩余', ' 天', 90, 1), (self.minutes, '每天', ' 分钟', 180, 5)]:
@@ -263,7 +263,7 @@ class CoachPage(Page):
         row(form, mark('interview'), self.setup_title, None)
         self.setup_hint = label('', 'muted')
         form.addWidget(self.setup_hint)
-        form.addStretch()
+        form.addSpacing(18)
         self.choices = QWidget()
         fields = QVBoxLayout(self.choices)
         fields.setContentsMargins(0, 0, 0, 0)
@@ -275,11 +275,12 @@ class CoachPage(Page):
             line.setStretch(0, 1)
             line.setStretch(1, 1)
         form.addWidget(self.choices)
-        form.addStretch()
+        form.addSpacing(10)
         self.back_plan = button('设置练习方向', lambda: self.tabs.setCurrentIndex(0), True)
         self.rules = label('自编情境题，到期优先复测。', 'smallMuted', False)
         row(form, self.rules, None, self.back_plan, self.start_button)
-        box.addWidget(self.setup, 1)
+        self.setup.setMaximumHeight(390)
+        box.addWidget(self.setup, 0, Qt.AlignmentFlag.AlignTop)
 
         self.exam, exam = panel()
         self.progress = label('', 'accent', False)
@@ -304,38 +305,42 @@ class CoachPage(Page):
         self.no_review = banner('从第一道题开始复盘', '提交后，对照原答、错因和反例，再试一道追问。',
                                 action('去练习', lambda: self.tabs.setCurrentIndex(1), 'play', 'primary'))
         box.addWidget(self.no_review)
-        self.review_card, body = panel()
+        self.review_card = QWidget()
+        body = QVBoxLayout(self.review_card)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(13)
         self.history = combo()
+        self.history.setAccessibleName('选择作答记录')
         self.history.currentIndexChanged.connect(self.review)
-        self.retry = action('回答追问', self.revise, 'interview', 'primary')
-        self.review_due = action('到期复测', self.retest, 'history', 'primary')
-        row(body, self.history, self.review_due, self.retry).setStretch(0, 1)
-        self.report = Reader()
-        self.report.anchorClicked.connect(self.open_source)
+        self.retry = action('重新作答', self.revise, 'edit', 'primary')
+        self.review_due = action('开始复测', self.retest, 'play', 'primary')
+        self.dispute = action('写复核意见', self.appeal, 'edit', 'quietButton')
+        self.open_course = action('查看相关课程', self.course, 'learning', 'textButton')
+        more = action('更多', None, 'more', 'quietButton')
+        menu = QMenu(more)
+        self.clear_progress = menu.addAction('清除本岗位的备考记录…', self.delete_progress)
+        more.setMenu(menu)
+        row(body, mark('history'), label('作答记录', 'fieldTitle', False), self.history, more).setStretch(2, 1)
+        self.report = ReviewSheet(self.retry, self.review_due, self.open_course, self.dispute, self.open_source)
         body.addWidget(self.report, 1)
-        self.dispute = action('记录复核意见', self.appeal, 'edit', 'quietButton')
-        self.open_course = action('回到关联课程', self.course, 'learning', 'quietButton')
-        self.clear_progress = action('清除练习', self.delete_progress, 'trash', 'quietButton')
-        jump = action('复盘目录', None, 'book', 'textButton')
-        self.contents = QMenu(jump)
-        jump.setMenu(self.contents)
-        row(body, jump, self.open_course, self.dispute, None, self.clear_progress)
         box.addWidget(self.review_card, 1)
-        box.setAlignment(Qt.AlignmentFlag.AlignTop)
 
     def _search_tab(self):
         box = self.tab('查课件 / 项目')
         entry, form = panel()
         self.purpose = combo('跨课程提问', '项目深挖')
         self.purpose.setMinimumWidth(155)
-        row(form, self.purpose, None, label('原文仅在本机处理，请去除个人与团队机密。', 'smallMuted', False))
+        self.scope_hint = label('', 'smallMuted')
+        row(form, self.purpose, None, self.scope_hint)
+        self.purpose.currentIndexChanged.connect(self.update_scope)
         self.question = QPlainTextEdit()
         self.question.setPlaceholderText('例如：LEFT JOIN 为什么能保留没有订单的用户？')
         self.purpose.currentIndexChanged.connect(lambda index: self.question.setPlaceholderText(
             '写下你真实完成的工作，例如负责的模块、做过的取舍和验证方式。' if index else '例如：LEFT JOIN 为什么能保留没有订单的用户？'))
         self.question.setFixedHeight(84)
         form.addWidget(self.question)
-        row(form, label(self.service.retrieval_label, 'smallMuted'), None, action('询问教练', self.ask, 'spark', 'primary'))
+        self.reply_hint = label('', 'smallMuted')
+        row(form, self.reply_hint, None, action('询问教练', self.ask, 'spark', 'primary'))
         box.addWidget(entry)
         result, output = panel()
         row(output, mark('book'), label('教练回复', 'sectionTitle', False), None)
@@ -347,12 +352,12 @@ class CoachPage(Page):
     def _source_tab(self):
         box = self.tab('来源库')
         library, body = panel()
-        self.filter = combo('全部来源', '面试经历', '招聘岗位', '技术文档', '当前题线索')
+        self.filter = combo('全部来源', '面试经历', '招聘岗位', '技术文档', '当前题线索', '岗位学习卡')
         self.filter.setMinimumWidth(150)
         self.keyword = QLineEdit()
         self.keyword.addAction(glyph('search', '#647873'), QLineEdit.ActionPosition.LeadingPosition)
         self.keyword.setClearButtonEnabled(True)
-        self.keyword.setPlaceholderText('搜平台、技能、标题或来源编号')
+        self.keyword.setPlaceholderText('搜平台、方向、技能或标题')
         self.filter.currentIndexChanged.connect(self.sources)
         self.keyword.textChanged.connect(self.sources)
         self.total = label('', 'badge', False)
@@ -389,7 +394,16 @@ class CoachPage(Page):
         self.navigate.emit('settings', {})
 
     def refresh(self, payload=None):
-        self.mode.setText(self.service.ai_label if self.service.ai else (self.api.label if self.api else '离线策略'))
+        self.update_scope()
+        if self.service.ai and self.service.ai.is_cloud:
+            self.api = DecisionAPI(self.service.settings, self.service.ai.remote)
+        elif self.service.mode not in ('local-api', 'ollama'):
+            self.api = None
+        else:
+            self.api = DecisionAPI(self.service.settings)
+        name = self.service.ai_label if self.service.ai else (self.api.label if self.api else '离线策略')
+        self.mode.setToolTip(name)
+        self.mode.setText(self.mode.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, 210))
         job = self.service.job
         if self.task.busy and job and self.view and self.view['job_id'] == job['id']:
             return
@@ -409,8 +423,9 @@ class CoachPage(Page):
         self.view = self.engine.view(job['id']) if job else None
         self.subtitle.setText(('目标岗位  /  ' + job['title']) if job else '先添加目标岗位，或通过公开资料了解不同方向。')
         self.notice.clear()
+        self.review_size = self.service.user['font_size']
         for reader in self.findChildren(Reader):
-            reader.set_size(self.service.user['font_size'])
+            reader.set_size(self.review_size)
         self.paint_state()
         if payload and payload.get('point_id') and self.view:
             match = next((key for key in self.view['available']
@@ -441,15 +456,18 @@ class CoachPage(Page):
         self.budget.setVisible(bool(v))
         self.switch.setEnabled(bool(v))
         self.sample.setVisible(not v)
-        self.begin.setVisible(bool(ids))
-        self.begin.setEnabled(bool(ids))
-        today = bool(v and v['plan'] and v['plan'][0]['day'] == 1)
-        self.recommend.setEnabled(today)
-        self.recommend.setVisible(today)
+        learning = v['learning'] if v else []
+        pending = [item for item in learning if not item['done']]
         schedule = [i for i in v['plan'] if i['day'] == 1] if v else []
-        self.summary.setText(f'今日任务  {len(schedule)} 项' if schedule else '今日任务')
-        self.duration.setText(f'约 {sum(i["minutes"] for i in schedule)} 分钟' if schedule else '暂无安排')
-        self.begin.setText('开始今日练习' if today else '手动选题')
+        self.begin.setVisible(bool(pending or ids))
+        self.begin.setEnabled(bool(pending or ids))
+        self.recommend.setVisible(bool(schedule and not pending))
+        self.recommend.setEnabled(bool(schedule and not pending))
+        self.summary.setText(f'今日计划 · {len(learning)-len(pending)}/{len(learning)} 学习 · {len(schedule)} 待练')
+        reserved = sum(i['minutes'] for i in pending + schedule)
+        self.duration.setText(f'剩余约 {reserved} 分钟' if reserved else '暂无待办')
+        self.begin.setText(('继续今日学习' if any(i['done'] for i in learning) else '开始今日学习')
+                           if pending else '开始今日练习' if schedule else '手动选题')
         self.days.setValue(state.get('days', 7))
         self.minutes.setValue(state.get('minutes', 30))
         self.role.setCurrentIndex(self.role.findData(state.get('role', 'unknown')))
@@ -473,7 +491,7 @@ class CoachPage(Page):
         v = self.view
         if not v:
             return ('<h2>你想准备什么岗位？</h2><p>粘贴招聘要求，或先试一个数据分析案例。</p>'
-                    '<h3>01　安排当天练习</h3><p>根据方向和时间排出顺序，不把推断当成岗位要求。</p>'
+                    '<h3>01　安排当天学习</h3><p>根据岗位方向和可用时间安排学习，再做配套练习。</p>'
                     '<h3>02　说出思路，核对错句</h3><p>独立回答后再看数据反例、课件与追问。</p>'
                     '<h3>03　隔天换一道题</h3><p>区分首次独答、提示后修正和独立迁移。</p>')
         state = v['state']
@@ -487,6 +505,21 @@ class CoachPage(Page):
         for cid in state['deferred']:
             if cid in v['available']:
                 parts.append(f'<p>今日已跳过：{escape(self.engine.bank[cid]["title"])}　<a href="defer:{cid}">重新安排</a></p>')
+        learning = v['learning']
+        pairs = {i['case_id'] for i in learning if i['case_id']}
+        parts.append('<h3>01　先学习</h3>')
+        if not learning:
+            parts.append('<p class="meta">暂无今日学习目标，可调整右侧备考方向和时间后更新计划。</p>')
+        for item in learning:
+            kind = {'extension': '课外拓展', 'direct': '课内学习'}[item['kind']]
+            status = '已完成' if item['done'] else f'{item["minutes"]} 分钟'
+            parts.append(f'<p class="entry"><a href="study:{escape(item["id"])}">{escape(item["title"])}</a>'
+                         f'　<span class="meta">{kind} · {status}</span></p>'
+                         f'<p>{escape(item["objective"])}</p>'
+                         f'<p class="meta">{escape(item["reason"])}</p>')
+        parts.append('<h3>02　再练习</h3>')
+        if any(not i['done'] for i in learning) and today:
+            parts.append('<p class="meta">完成上方学习目标后，即可开始今日练习。</p>')
         if not today:
             if not v['available']:
                 parts.append('<h3>先选一个练习方向</h3><p>在右侧选择方向并更新计划，即可查看相关考点。</p>')
@@ -499,9 +532,10 @@ class CoachPage(Page):
             record = last.get(key)
             hint = '未诊断' if not record else '到期复测' if self.engine.due(state, key) else STATUS[record['status']]
             case = self.engine.bank[key]
+            paired = ' · 配套练习' if key in pairs else ''
             parts.append(f'<p class="entry"><span style="color:#e56839">{index:02}</span>　'
-                         f'<a href="case:{key}">{escape(case["title"])}</a>&nbsp;&nbsp;'
-                         f'<span class="meta" style="font-weight:400">{item["minutes"]} 分钟 · {hint}'
+                         f'<a href="planned:{key}">{escape(case["title"])}</a>&nbsp;&nbsp;'
+                         f'<span class="meta" style="font-weight:400">{item["minutes"]} 分钟 · {hint}{paired}'
                          f'&nbsp;&nbsp;<a href="defer:{key}">跳过</a></span></p>'
                          f'<p>{text_html(item["reason"])}</p>')
             match = next((s for s in related(case, self.engine.sources) if s['kind'] == '亲历'), None)
@@ -612,10 +646,19 @@ class CoachPage(Page):
     def suggest(self):
         def ok(result):
             self.pick(QUrl('case:' + result['action']))
-            feedback(self.notice, result['mode'] + '　' + ' → '.join(result['trace']) + '　建议：' + result['suggestion'])
+            feedback(self.notice, '建议：' + result['suggestion'])
+            self.notice.setToolTip(result['mode'] + ' · ' + ' → '.join(result['trace']))
         self.run(self.engine.recommend, ok)
 
     def pick(self, url):
+        if url.scheme() == 'study':
+            self.open_study(url.path())
+            return
+        if url.scheme() == 'planned':
+            pending = next((item for item in self.view['learning'] if not item['done']), None)
+            if pending:
+                self.open_study(pending['id'])
+                return
         if url.scheme() == 'defer':
             def change():
                 self.view = self.engine.defer(deepcopy(self.view), url.path())
@@ -629,15 +672,27 @@ class CoachPage(Page):
             self.tabs.setCurrentIndex(4)
             return
         index = self.topic.findData(url.path())
-        if url.scheme() == 'case' and index >= 0:
+        if url.scheme() in ('case', 'planned') and index >= 0:
             self.topic.setCurrentIndex(index)
+            if url.scheme() == 'planned':
+                item = next((i for i in self.view['plan'] if i['day'] == 1 and i['case_id'] == url.path()), None)
+                if item:
+                    self.count.setCurrentIndex(0)
+                    self.start(planned_minutes=item['minutes'])
+                    return
             self.tabs.setCurrentIndex(1)
 
+    def open_study(self, lesson_id):
+        if self.view:
+            self.go('learning', {'job_id': self.view['job_id'], 'coach_lesson_id': lesson_id})
+
     def begin_today(self):
+        pending = next((item for item in self.view['learning'] if not item['done']), None)
+        if pending:
+            self.open_study(pending['id'])
+            return
         if self.view['plan'] and self.view['plan'][0]['day'] == 1:
-            self.topic.setCurrentIndex(self.topic.findData(self.view['plan'][0]['case_id']))
-            self.count.setCurrentIndex(0)
-            self.start()
+            self.pick(QUrl('planned:' + self.view['plan'][0]['case_id']))
         else:
             self.tabs.setCurrentIndex(1)
 
@@ -674,10 +729,11 @@ class CoachPage(Page):
             self.setup_hint.setText('单题提交后即时讲评，模拟面试在整场结束后统一讲评。' if self.topic.count()
                                     else '请先在今日计划选择方向并更新计划，再回来选择考点。')
 
-    def start(self, checked=False, *, retry=None):
+    def start(self, checked=False, *, retry=None, planned_minutes=None):
         def begin():
             v = deepcopy(self.view)
-            self.engine.start(v, self.topic.currentData(), self.level.currentIndex(), self.count.currentData(), retry=retry)
+            self.engine.start(v, self.topic.currentData(), self.level.currentIndex(), self.count.currentData(),
+                              retry=retry, planned_minutes=planned_minutes)
             self.view = v
             self.notice.clear()
             self.tabs.setCurrentIndex(1)
@@ -737,57 +793,22 @@ class CoachPage(Page):
 
     def review(self):
         item = self.selected()
-        case = self.engine.bank.get(item['case_id']) if item and self.engine else None
-        available = bool(case and item['case_id'] in self.view['available'])
-        due = available and self.engine.due(self.view['state'], item['case_id'])
-        self.review_due.setEnabled(bool(due))
-        can_retry = bool(available and not due and item.get('agent') and not any(
-            i['case_id'] == item['case_id'] for i in self.view['state']['history'][self.history.currentData()+1:]))
-        self.retry.setEnabled(can_retry)
         self.review_card.setVisible(bool(item))
         self.no_review.setVisible(not item)
-        self.review_due.setVisible(bool(due))
-        self.retry.setVisible(can_retry)
-        self.open_course.setVisible(bool(case))
         self.history.setToolTip(self.history.currentText())
-        self.dispute.setEnabled(bool(item))
-        self.open_course.setEnabled(bool(case))
         if not item:
             self.report.clear()
             return
-        agent = item.get('agent', {})
-        color = '#087963' if item['status'] == 'pass' else '#c84c23'
-        due_text = '下次复测：' + escape(item['due']) if item['due'] else '本轮复习已完成'
-        lines = [f'<p class="lead"><span style="color:{color}">{STATUS[item["status"]]}</span>'
-                 f'<span class="meta">　{STAGES[item["stage"]]}　　 {due_text}</span></p>']
-        if not case or item.get('pack', self.engine.version) != self.engine.version:
-            lines.insert(0, '<p><b>历史快照：</b>题卡已撤回或内容包有更新。以下按当时的证据展示，未重新判定。</p>')
-        sections = [('下一条追问', agent.get('suggestion')), ('原句与依据', item['feedback']),
-                    ('预置反例', agent.get('details', {}).get('lab')), ('纠错卡', item.get('lesson')),
-                    ('课件核对', agent.get('details', {}).get('course')), ('题目', item['question']),
-                    ('你的回答', item['answer']), ('问法线索 · 不是标准答案', agent.get('details', {}).get('sources')),
-                    ('个人复核 · 不更改原判', '\n'.join(item.get('appeals', []))),
-                    ('决策路径 · ' + agent.get('mode', '未调用'), ' → '.join(agent.get('trace', [])))]
-        self.contents.clear()
-        for i, (name, text) in enumerate(sections):
-            if text:
-                if name in ('原句与依据', '题目', '问法线索 · 不是标准答案', '个人复核 · 不更改原判'):
-                    lines.append(DIVIDER)
-                anchor = f'section{i}'
-                self.contents.addAction(name, lambda checked=False, key=anchor: self.report.scrollToAnchor(key))
-                lines.append(f'<h3><a name="{anchor}"></a>{escape(name)}</h3>')
-                if name == '原句与依据':
-                    lines.extend(f'<p>{escape(part)}</p>' for part in text.splitlines())
-                else:
-                    lines.append(f'<p>{text_html(text)}</p>')
-        if case and item.get('reference') and item['reference'] == case['reference']:
-            refs = dict.fromkeys([case['reference'], *case.get('references', [])])
-            lines.append('<h3>技术依据 · 当前版本</h3>')
-            for url in refs:
-                ref = escape(url, quote=True)
-                lines.append(f'<p><a href="{ref}">{ref}</a></p>')
-        lines.append('<p class="source">题包标识 ' + escape(item.get('pack', '未作答')) + ' · 规则判断仅供复核</p>')
-        self.report.setHtml(''.join(lines))
+        case = self.engine.bank.get(item['case_id'])
+        current = bool(case and item.get('pack', self.engine.version) == self.engine.version)
+        state = self.view['state']
+        latest = not any(i['case_id'] == item['case_id']
+                         for i in state['history'][self.history.currentData()+1:])
+        available = latest and item['case_id'] in self.view['available']
+        due = available and self.engine.due(state, item['case_id'])
+        retry = available and not due and current and bool((item.get('agent') or {}).get('suggestion'))
+        self.report.present(item, case, current=current, due=due, retry=retry, latest=latest,
+                            font_size=self.review_size)
 
     def appeal(self):
         text, ok = QInputDialog.getMultiLineText(self, '复核本题', '写下不同判断、原句或参考依据（不覆盖原判）：')
@@ -825,7 +846,7 @@ class CoachPage(Page):
         self.go('learning', target)
 
     def delete_progress(self):
-        if QMessageBox.question(self, '删除本岗位的备考练习', '仅删除当前岗位在备考教练中的计划、作答和复核记录，不可撤销。确定删除？',
+        if QMessageBox.question(self, '删除本岗位的备考记录', '将清除当前岗位在备考教练中的计划、学习完成状态和情境作答，不可撤销。确定删除？',
                                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                                 QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes:
             def remove():
@@ -834,15 +855,48 @@ class CoachPage(Page):
                 self.refresh()
             self._safe(remove)
 
+    def update_scope(self):
+        cloud = self.service.ai and self.service.ai.is_cloud
+        if self.purpose.currentIndex():
+            hint = '项目原文在本机分析，请去除个人与团队机密。'
+        elif cloud:
+            hint = '云端问答会发送问题和已授权的课件片段。'
+        else:
+            hint = '从本地课件中查找答案和出处。'
+        self.reply_hint.setText('根据项目描述提出追问' if self.purpose.currentIndex() else
+                                '本地检索 · 云端讲解' if cloud else '本地检索与摘录')
+        self.scope_hint.setText(hint)
+
     def ask(self):
         text = self.question.toPlainText()
         fn = self.engine.project if self.purpose.currentIndex() else self.engine.ask
-        self.run(lambda v, api: fn(v['job_id'], text, api), self.reply.setPlainText)
+        self.run(lambda v, api: fn(v['job_id'], text, api), self.reply.show_lesson)
+
+    def show_study_library(self):
+        self.keyword.clear()
+        self.filter.setCurrentIndex(5)
+        self.tabs.setCurrentIndex(4)
 
     def sources(self):
         if self.engine is None:
             return
         key, mode = self.keyword.text().strip().casefold(), self.filter.currentIndex()
+        if mode == 5:
+            cards = []
+            for item in coach_learning.library(self.service):
+                role = ROLES[item['role']]
+                if key and key not in (role + str(item)).casefold():
+                    continue
+                source = item['source']
+                kind = '课外拓展' if item['kind'] == 'extension' else '课内学习'
+                cards.append(f'<h3>{escape(item["title"])}</h3><p class="meta">{role} · {kind}</p>'
+                             f'<p>{text_html(item["objective"])}</p><p>{text_html(item["lesson"])}</p>'
+                             f'<p>自检：{text_html(item["check"])}</p>'
+                             f'<p class="meta">面经线索：<a href="{escape(source["url"], quote=True)}">'
+                             f'{escape(source["platform"])} · {escape(source["title"])} ↗</a></p>')
+            self.total.setText(f'{len(cards)} 张')
+            self.links.setHtml(DIVIDER.join(cards) or '<p>未找到学习卡，试试岗位方向或技术关键词。</p>')
+            return
         case = self.engine.bank.get(self.topic.currentData())
         source = self.engine.sources if mode != 4 else (related(case, self.engine.sources) if case else [])
         html = []

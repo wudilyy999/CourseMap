@@ -42,6 +42,13 @@ def _check_state(state):
         if agent is not None and (not isinstance(agent, dict) or not _strings(agent.get('trace', []))
                                   or not all(isinstance(agent.get(k, ''), str) for k in ('mode', 'suggestion'))):
             raise ValueError('工作台 Agent 记录格式不正确。')
+    learning_done = state.get('learning_done', {})
+    if not isinstance(learning_done, dict) or any(
+            not isinstance(item, dict) or not isinstance(item.get('date'), str)
+            or not isinstance(item.get('title', ''), str)
+            or type(item.get('minutes')) is not int or not 1 <= item['minutes'] <= 20
+            for item in learning_done.values()):
+        raise ValueError('今日学习记录格式不正确。')
     _check_json(state)
 
 

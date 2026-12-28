@@ -10,10 +10,15 @@ from .sqlite_service import SQLiteService, encode
 from .integration import BusinessGateway, BusinessError
 from .config import DEFAULT_CONFIG, ROOT, load_config
 from .loop_service import LearningLoopMixin
+from .course_study import CourseStudyMixin
+from .exam_service import ExamMixin
+from .reading_service import ReadingMixin
+from .engine.topic_registry import can_interview, REGISTRY
 from . import learning_progress, review_service
+from .lecture_format import without_code
 
 
-class ApplicationService(LearningLoopMixin, SQLiteService):
+class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoopMixin, SQLiteService):
     def __init__(self, *args, modules=None, config_path=DEFAULT_CONFIG, settings=None, **kwargs):
         from pathlib import Path
         settings = settings or load_config(config_path)
@@ -21,6 +26,7 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
         self.config_path = Path(config_path)
         catalog = None
         self._originals = {}
+        self._page_counts = {}
         if modules is None:
             from .engine import build_engine
             base = ROOT if Path(config_path) == DEFAULT_CONFIG else Path(config_path).resolve().parent
@@ -151,26 +157,41 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             job.update(artifact or {'summary': '旧版岗位，请重新分析以获取知识点。', 'knowledge_points': [], 'mode': 'legacy'})
         return self._course_links(conn, job) if job else None
 
-    def _course_links(self, conn, job):
+    def _course_links(self, conn, job, *, include_published=False):
         from .engine.course_links import relink
-        documents = [dict(r) for r in conn.execute(
-            'SELECT d.course_id,d.file_name FROM document_sources d JOIN courses c ON c.id=d.course_id '
-            "WHERE c.published=1 AND lower(d.file_name) LIKE '%.pdf'")]
-        if not documents or not job.get('knowledge_points'):
+        if not job.get('knowledge_points') or self.mode == 'mock':
             return job
+        documents = [dict(r) for r in conn.execute(
+            'SELECT d.id,d.digest,d.course_id,d.file_name FROM document_sources d '
+            'JOIN courses c ON c.id=d.course_id WHERE c.published=1')]
         catalog = [dict(r) for r in conn.execute('SELECT id,title,content FROM courses WHERE published=1')]
-        return relink(job, catalog, documents)
+        linked = relink(job, catalog, documents, include_published=include_published)
+        if not documents or include_published:
+            from .course_study import _sources
+            docs = {(d['course_id'], d['file_name']): d for d in documents}
+            refs = {(c['id'], entry['file_name']): entry for c in catalog for entry, _ in _sources(self, c, docs)}
+            for point in linked['knowledge_points']:
+                for hit in point.get('course_evidence', []):
+                    ref = refs.get((hit['course_id'], hit['file_name']))
+                    if ref:
+                        hit.update({k: ref[k] for k in ('source_key', 'source_kind', 'digest')})
+        return linked
 
     def learning_catalog(self):
         from .engine.course_links import imported_catalog
-        catalog, documents = self.list_courses(), self.imported_documents()
+        catalog = self.list_courses()
+        with self.db.transaction() as conn:
+            self.require_permission(conn, Permission.LEARN)
+            documents = [dict(r) for r in conn.execute('SELECT course_id,file_name FROM document_sources '
+                                                      'JOIN courses ON courses.id=course_id WHERE published=1')]
         return imported_catalog(catalog, documents) if documents else catalog
 
     def linked_courses(self, point_id):
         with self.db.transaction() as conn:
             self.require_permission(conn, Permission.LEARN)
+            topic = REGISTRY.get(point_id)
             result = self._course_links(conn, {'knowledge_points': [
-                {'id': point_id, 'course_ids': [point_id.partition('.')[0]]}]})
+                {'id': point_id, 'course_ids': list(topic.course_ids) if topic else []}]})
             return result['knowledge_points'][0]['course_ids']
 
     def get_job(self, job_id):
@@ -216,7 +237,10 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             if same and current.get('review_history'):
                 analysis['review_history'] = current['review_history']
                 self._apply_reviews(analysis)
-            analysis = self._course_links(conn, analysis)
+            # 仅在存在导入资料时把真实课件的证据快照写入分析记录。
+            # 随包示例在展示时动态关联，不把未读示例写进个人导出。
+            if conn.execute('SELECT 1 FROM document_sources LIMIT 1').fetchone():
+                analysis = self._course_links(conn, analysis)
             catalog_ids = {r[0] for r in conn.execute('SELECT id FROM courses WHERE published=1')}
             course_ids = list(dict.fromkeys(c for p in analysis['knowledge_points'] for c in p['course_ids'] if c in catalog_ids))
             if same:
@@ -363,13 +387,17 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             return record
 
     def _source_pages(self, course_id, point, query):
-        catalog = [c for c in self.learning_catalog() if c['id'] == course_id]
-        materials = self.gateway.search(query, [point['id']], catalog)
+        if self.mode == 'mock':
+            materials = self.gateway.search(query, [point['id']], [c for c in self.learning_catalog() if c['id'] == course_id])
+        else:
+            materials = self.search_knowledge(query, course_id=course_id, point_id=point['id'], scope='point')['materials']
+            if point.get('has_rubric') is False:
+                materials = [m for m in materials if m['grade'] == '直接讲解']
         if not materials:
             raise BusinessError('NO_MATERIALS', '没有检索到该知识点的资料，可更换知识点或联系资料负责人。')
         return materials
 
-    def generate_lecture(self, course_id, point_id=None):
+    def generate_lecture(self, course_id, point_id=None, *, lesson_id=None):
         stamp = self._stamp()
         job = self.require_job()
         point = next((p for p in job['knowledge_points'] if p['id'] == point_id), None) if point_id else next(
@@ -377,9 +405,20 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
         if point is None:
             raise ValueError('这门课程未关联当前岗位知识点，请选择知识点或重新分析岗位。')
         if course_id not in point['course_ids']:
+            if not any(c['id'] == course_id for c in self.list_courses()):
+                raise BusinessError('NO_MATERIALS', '没有检索到该课程，课程可能已下架。')
             raise BusinessError('NO_COURSE', '当前课程不属于所选知识点，请选择对应课程后生成讲义。')
         materials = self._source_pages(course_id, point, point['title'])
-        result = self.gateway.generate_result(job, point, materials)
+        from .coach import Coach, ROLES
+        from .engine.planning import profile
+        role = profile(job['title'] + '\n' + job['description'])['role']
+        context = {'role': ROLES[role] if role != 'unknown' else ''}
+        if lesson_id:
+            _, lesson = Coach(self).learning_item(job['id'], lesson_id)
+            if lesson['point_id'] != point['id']:
+                raise ValueError('学习目标与当前知识点不一致，请返回今日计划重新选择。')
+            context.update(goal=lesson['objective'], scenario=lesson['title'])
+        result = self.gateway.generate_result(job, {**point, 'teaching_context': context}, materials)
         lecture = result['markdown']
         with self.db.transaction(write=True) as conn:
             user = self._guard(stamp, conn, Permission.LEARN, job['id'])
@@ -393,6 +432,56 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             learning_progress.record(conn, user['id'], job['id'], point['id'], 'lecture')
             review_service.create(conn, user['id'], job['id'], point['id'], '学习讲义', result, materials, self.execution_mode)
         return lecture
+
+    def lecture_previews(self, course_id, point_id, markdown):
+        """用讲义实际保存的资料版本渲染原页；不重新检索，也不发送页面图片。"""
+        import re
+        import pymupdf
+        from .engine.learning import _citation
+
+        stamp = self._stamp()
+        job = self.require_job()
+        self._linked_point(job, course_id, point_id)
+        cited = list(dict.fromkeys(re.findall(r'^来源：([^\n]+)$', without_code(markdown), re.M)))
+        if not cited:
+            return []
+        with self.db.transaction() as conn:
+            uid = self._guard(stamp, conn, Permission.LEARN, job['id'])['id']
+            row = conn.execute(
+                "SELECT evidence_json FROM review_records WHERE user_id=? AND job_id=? AND point_id=? "
+                "AND kind='学习讲义' AND original_text=? ORDER BY rowid DESC LIMIT 1",
+                (uid, job['id'], point_id, markdown)).fetchone()
+        materials = json.loads(row[0]) if row else []
+        sources = {label: m for m in materials if m.get('course_id') == course_id
+                   for label in (m['source'], _citation(m))}
+        chapters = {}
+        previews = []
+        for source in cited[:8]:
+            preview = {'source': source, 'image': None}
+            material = sources.get(source)
+            if material and material.get('digest') and material.get('source_key'):
+                key, digest = material['source_key'], material['digest']
+                page_number = material.get('page_number')
+                try:
+                    if key not in chapters:
+                        chapters[key] = self.open_chapter(key, page_number, digest=digest, course_id=course_id)
+                    chapter = chapters[key]
+                    if chapter['digest'] != digest:
+                        raise ValueError('课件版本已变化。')
+                    preview.update({k: chapter[k] for k in ('course_id', 'source_kind', 'source_key', 'digest', 'kind')},
+                                   page_number=page_number)
+                    if chapter['kind'] == 'pdf' and type(page_number) is int:
+                        with pymupdf.open(stream=chapter['data'], filetype='pdf') as doc:
+                            page = doc[page_number - 1]
+                            scale = 1400 / max(page.rect.width, page.rect.height)
+                            preview['image'] = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale),
+                                                               colorspace=pymupdf.csRGB, alpha=False).tobytes('png')
+                except (ValueError, OSError, RuntimeError, IndexError, ZeroDivisionError):
+                    pass
+            previews.append(preview)
+        with self.db.transaction() as conn:
+            self._guard(stamp, conn, Permission.LEARN, job['id'])
+        return previews
 
     def _history_qa(self, conn, uid, job_id, course_id, point_id):
         rows = conn.execute('SELECT question,answer FROM qa_messages WHERE user_id=? AND job_id=? '
@@ -408,7 +497,7 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             self._linked_point(job, course_id, point_id)
             return self._history_qa(conn, user['id'], job['id'], course_id, point_id)
 
-    def ask_question(self, course_id, point_id, question, *, scope='point'):
+    def ask_question(self, course_id, point_id, question, *, scope='point', expand=True, source_key=None, source='all'):
         if not isinstance(question, str) or not 1 <= len(question.strip()) <= 1000:
             raise ValueError('请输入 1～1000 字的课程问题。')
         question = question.strip()
@@ -418,15 +507,20 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
         with self.db.transaction() as conn:
             user = self._guard(stamp, conn, Permission.LEARN, job['id'])
             history = self._history_qa(conn, user['id'], job['id'], course_id, point_id)
-        if scope == 'point':
+            # 旧问答可能跨课引用导入内容，历史表不含逐轮来源标记。
+            # 有导入资料且未授权时，历史只参与本地检索，不送给模型。
+            private_history = (self.ai and self.ai.is_cloud and not self.ai.allow_imported
+                               and conn.execute('SELECT 1 FROM document_sources LIMIT 1').fetchone())
+        if scope == 'point' and self.mode == 'mock':
             pages = self._source_pages(course_id, point, point['title'] + ' ' + question)
         else:
             from .engine.learning import _MORE, _terms
             query = question
             if history and (_MORE.search(question) or not _terms(question, question=True)):
                 query = history[-1]['question'] + ' ' + question
-            pages = self.search_knowledge(query, scope=scope, course_id=course_id, point_id=point_id)['materials']
-        result = self.gateway.answer_result(job, point, pages, question, history[-4:])
+            pages = self.search_knowledge(query, scope=scope, course_id=course_id, point_id=point_id,
+                                          expand=expand, source_key=source_key, source=source)['materials']
+        result = self.gateway.answer_result(job, point, pages, question, [] if private_history else history[-4:])
         answer = result['markdown']
         with self.db.transaction(write=True) as conn:
             user = self._guard(stamp, conn, Permission.LEARN, job['id'])
@@ -448,9 +542,9 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
         if not isinstance(authorization, str) or not 4 <= len(authorization.strip()) <= 1000:
             raise ValueError('请提供资料来源及获准共享的说明（4～1000 字）；未授权资料不能导入共享课程。')
         directory = Path(directory)
-        courses = load_courses(directory)
+        courses = load_courses(directory, keep_images=True)
         if not courses:
-            raise ValueError('未找到可读文本：请按课程编号建子目录并放入 PDF 或 PPTX。')
+            raise ValueError('未找到课件：请按课程编号建子目录并放入 PDF 或 PPTX。')
         originals = []
         for course in courses:
             for path in sorted((directory / course['id']).iterdir()):
@@ -496,11 +590,11 @@ class ApplicationService(LearningLoopMixin, SQLiteService):
             raise ValueError('请选择支持的难度与 1～3 题。')
         stamp = self._stamp()
         job = self.require_job()
-        if point_id:
-            job = deepcopy(job)
-            job['knowledge_points'] = [p for p in job['knowledge_points'] if p['id'] == point_id]
+        job = deepcopy(job)
+        job['knowledge_points'] = [p for p in job['knowledge_points']
+                                   if (not point_id or p['id'] == point_id) and can_interview(p)]
         if not job['knowledge_points']:
-            raise BusinessError('NO_KNOWLEDGE_POINTS', '岗位没有可用知识点，请补充描述后重新分析。')
+            raise BusinessError('NO_KNOWLEDGE_POINTS', '暂无配套面试题和评分量表，请先阅读课程。')
         turn = self.gateway.next_turn(job, job['knowledge_points'], [], 0, count, difficulty)
         if turn['done']:
             raise BusinessError('EMPTY_RESPONSE', '面试模块没有提供首题，请重试。')

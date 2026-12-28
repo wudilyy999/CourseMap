@@ -7,7 +7,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import coach_store
+from . import coach_learning, coach_store
 from .auth_service import Permission
 from .config import ROOT
 from .engine import cases, planning
@@ -167,9 +167,61 @@ class Coach:
         profile['deferred'] = list(state['deferred'])
         profile['reserved_transfers'] = sorted(coach_store.reserved_transfers(self.service, job_id))
         profile['spent'] = sum(i.get('minutes', 0) for i in state['history'] if i['date'] == today)
-        plan = planning.schedule({**profile, 'role': role}, bank, state['history'], days, minutes) if bank else []
+        profile['role'] = role
+        learning, reserved = coach_learning.today_plan(self.service, job, profile, state, date.today())
+        profile['learning_minutes'] = reserved
+        profile['paired_cases'] = [item['case_id'] for item in learning if item['case_id']]
+        plan = planning.schedule(profile, bank, state['history'], days, minutes) if bank else []
         return {'job_id': job_id, 'state': state, 'stored': stored, 'profile': profile, 'plan': plan,
-                'available': [c['id'] for c in bank]}
+                'learning': learning, 'available': [c['id'] for c in bank]}
+
+    def learning_item(self, job_id, lesson_id):
+        view = self.view(job_id)
+        item = next((item for item in view['learning'] if item['id'] == lesson_id), None)
+        if not item:
+            raise ValueError('该学习目标已更新，请返回今日计划重新选择。')
+        return view, item
+
+    def complete_learning(self, job_id, lesson_id):
+        view, item = self.learning_item(job_id, lesson_id)
+        if not item['done']:
+            view['state'].setdefault('learning_done', {})[lesson_id] = {
+                'date': date.today().isoformat(), 'minutes': item['minutes'], 'title': item['title']}
+            self.save(view)
+
+    def explain_extension(self, job_id, lesson_id):
+        from .engine.cloud import ERRORS, _text
+        stamp = self.service._stamp()
+        _, item = self.learning_item(job_id, lesson_id)
+        api = self.service.ai
+        if item['kind'] != 'extension' or not api:
+            raise ValueError('当前目标没有可用的 AI 课外讲解。')
+
+        def active():
+            with self.service.db.transaction() as conn:
+                self.service._guard(stamp, conn, Permission.LEARN, job_id)
+                return self.service.ai is api
+
+        def validate(result):
+            if set(result) != {'explanation', 'example', 'check'}:
+                raise ValueError('课外讲解字段不完整。')
+            for key in result:
+                _text(result[key], 1500)
+
+        try:
+            result = api.study_request('coach_extension',
+                '从给定课内概念过渡到课外应用。返回 JSON：explanation（过渡原理与边界）、'
+                'example（明确为自拟的逐步例子）、check（一个自检问题）。用中文。'
+                '不要声称是课程原文、面试原题或真实公司的做法，不提供虚构的引用。',
+                {k: item[k] for k in ('title', 'foundation', 'objective', 'lesson')},
+                self.service.settings.timeout, validate, imported=False, active=active)
+        except ERRORS:
+            if not active():
+                raise ValueError('目标岗位或 AI 设置已改变，请重新打开今日学习。') from None
+            return None
+        if not active():
+            raise ValueError('目标岗位或 AI 设置已改变，请重新打开今日学习。')
+        return result
 
     def save(self, view, *, audit=None):
         coach_store.save(self.service, view['job_id'], view['state'], expected=view['stored'], audit=audit)
@@ -210,7 +262,7 @@ class Coach:
         latest = next((i for i in reversed(state['history']) if i['case_id'] == cid), None)
         return bool(latest and latest.get('due') and latest['due'] <= date.today().isoformat())
 
-    def start(self, view, cid, level=0, count=1, *, retry=None):
+    def start(self, view, cid, level=0, count=1, *, retry=None, planned_minutes=None):
         # 有活动场次时只允许恢复或明确结束；避免重复触发把新题变成已见题。
         state = view['state']
         if state.get('session'):
@@ -246,6 +298,8 @@ class Coach:
                 prompt += '\n\n追问：' + retry['agent']['suggestion'] + '\n请结合追问重新给出完整方案。'
             queue.append(dict(case_id=key, title=case['title'], stage=stage, variant=transfer,
                               original=question, question=prompt, level=chosen_level, version=_digest(case)))
+        if planned_minutes is not None:
+            queue[0]['planned_minutes'] = planned_minutes
         state['session'] = dict(queue=queue, index=0, since=len(state['history']), draft='')
         self.save(view)
 
@@ -302,7 +356,8 @@ class Coach:
         today = date.today()
         due, streak = _result_date(history, today, item['stage'], diag['status'])
         return {**item, 'answer': answer, 'date': today.isoformat(), 'due': due, 'streak': streak,
-                'minutes': 0 if item['stage'] == 'retry' else min(state['minutes'], 10),
+                'minutes': 0 if item['stage'] == 'retry' else item.get('planned_minutes', min(state['minutes'], 10)),
+                'checks': diag['details'],
                 'status': diag['status'], 'feedback': re.split(r'\n(?:配套|相关)课件：', diag['feedback'], 1)[0] + ai_feedback, 'mistakes': diag['mistakes'],
                 'lesson': case['lesson'], 'rubric_version': case['version'], 'agent': agent, 'reference': case['reference'], 'pack': self.version}
 

@@ -76,7 +76,7 @@ def course_history(service, course_id):
         return [dict(r) for r in rows] or [dict(current, action='初始', created_at=None, editor=None, restored_from=None)]
 
 
-def _page_issues(content):
+def _page_issues(content, originals=()):
     """与检索器共用页边界；拒绝被静默当作正文、覆盖或丢弃的来源标记。"""
     from .engine.retrieval import _PAGE
     lines = content.split('\n')
@@ -95,7 +95,8 @@ def _page_issues(content):
         seen.add(key)
         headings.append(line)
     for start, stop in zip(headings, headings[1:] + [len(lines) + 1]):
-        if not any(text.strip() for text in lines[start:stop - 1]):
+        if (_PAGE.fullmatch(lines[start - 1])[1] not in originals
+                and not any(text.strip() for text in lines[start:stop - 1])):
             issues.append((start, '该来源页没有可检索的正文。'))
     if not content.strip():
         issues.append((1, '课程正文不能为空。'))
@@ -108,15 +109,19 @@ def inspect_course(service, course):
     stamp = _stamp(service)
     with service.db.transaction() as conn:
         _authorize(service, stamp, conn, Permission.MANAGE_COURSES)
+        originals = {r[0] for r in conn.execute('SELECT file_name FROM document_sources WHERE course_id=?',
+                                                (course.get('id'),))}
     content = course['content'].replace('\r\n', '\n').replace('\r', '\n')
-    issues, lines = _page_issues(content)
+    issues, lines = _page_issues(content, originals)
     pages, verified = [], 0
     if not issues:
         verify = getattr(service, 'original_source', None)
         if not lines or any(s.strip() for s in content.split('\n')[:lines[0] - 1]):
             lines.insert(0, 1)
-        for line, page in zip(lines, _materials(course), strict=True):
-            if not page['file_name']:
+        for line, page in zip(lines, _materials(course, include_empty=True), strict=True):
+            if not page['content']:
+                detail = f"{page['file_name']} · 原件无可检索文字"
+            elif not page['file_name']:
                 detail = '手写正文 · 无物理页码'
             else:
                 if verify and verify(page):
@@ -153,7 +158,9 @@ def _commit_course(service, course_id, expected_version, *, changes=None, restor
         if (new['published'] or changes is not None) and (not new['title'].strip() or not new['content'].strip()):
             raise ValueError('课程名称和正文不能为空。')
         if new['published']:
-            issues, _ = _page_issues(new['content'].replace('\r\n', '\n').replace('\r', '\n'))
+            originals = {r[0] for r in conn.execute('SELECT file_name FROM document_sources WHERE course_id=?',
+                                                    (course_id,))}
+            issues, _ = _page_issues(new['content'].replace('\r\n', '\n').replace('\r', '\n'), originals)
             if issues:
                 raise ValueError(f'第 {issues[0][0]} 行：{issues[0][1]}')
         fields = ('title', 'tag', 'summary', 'content', 'published')
@@ -273,7 +280,10 @@ def _validate(conn, db='main'):
     # 旧快照可缺少完整的新增功能，但不能只缺版本触发器或带有未知 DDL。
     expected = _model_schema()
     actual = _schema(conn, db)
-    for feature in ((('table', 'coach_states'),), (('table', 'active_jobs'),),
+    from . import study_backup
+    for feature in (*study_backup.FEATURES, (('table', 'study_positions'),),
+                    (('table', 'coach_states'),), (('table', 'active_jobs'),),
+                    (('table', 'coach_learning_catalog'), ('index', 'idx_coach_learning_role')),
                     (('table', 'course_versions'), ('trigger', 'record_course_version')),
                     (('table', 'learning_events'),),
                     (('table', 'review_records'), ('table', 'review_steps')),
@@ -338,6 +348,7 @@ def _validate(conn, db='main'):
                     (src.version IS NULL OR (src.title,src.tag,src.summary,src.content,src.published)
                                          <> (v.title,v.tag,v.summary,v.content,v.published))) LIMIT 1''').fetchone():
             raise ValueError('课程版本历史或回滚来源不正确。')
+    study_backup.validate(conn, db, expected)
     return [name for kind, name in expected if kind == 'table']
 
 
@@ -404,6 +415,8 @@ def restore_database(service, source: Path) -> Path:
             fallback = backup_database(service, path.with_name(f'{path.stem}.before-restore-{uuid4().hex}.sqlite3'))
             _authorize(service, stamp, conn, Permission.MANAGE_USERS)
             _replace_rows(conn, tables)
+            from .coach_learning import install
+            install(conn)
             _validate(conn)  # 任一步失败都由同一 SQLite 事务回滚，包括提交失败。
         service.logout()
         return fallback
@@ -452,6 +465,11 @@ def _coach_markdown(conn, uid):
             if type(state.get(key)) in (str, int)]
         if plan:
             yield _block('　'.join(plan))
+        if state.get('learning_done'):
+            yield '#### 已完成的今日学习目标'
+            for lesson_id, entry in sorted(state['learning_done'].items(), key=lambda pair: pair[1]['date']):
+                name = entry.get('title') or lesson_id
+                yield _block(f"{entry['date']} · {name} · 约 {entry['minutes']} 分钟")
         for number, item in enumerate(state.get('history', []), 1):
             stage, status = item.get('stage', ''), item.get('status', '')
             summary = f"日期：{item.get('date', '')}　阶段：{stages.get(stage, stage)}　结果：{results.get(status, status)}"
@@ -489,6 +507,31 @@ def _coach_markdown(conn, uid):
 def _markdown(conn, uid):
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
     yield '# 循图 · 学习记录'
+    if 'study_notes' in tables:
+        yield '## 阅读笔记、收藏与双语问答'
+        for table, columns in (('study_notes', 'kind,quote,body,updated_at'),
+                               ('study_dialogues', 'task,question,answer,evidence_json,created_at')):
+            for row in conn.execute(f'SELECT course_id,source_key,digest,page_number,{columns} FROM {table} '
+                                    'WHERE user_id=? ORDER BY id', (uid,)):
+                yield _block('\n'.join(map(str, row)))
+    if 'exam_attempts' in tables:
+        yield '## 课程测验与复核'
+        for row in conn.execute("""SELECT p.course_id,a.id,a.state,a.started_at,a.deadline_at,
+                a.answers_json,a.grading_json,p.settings_json,
+                CASE WHEN a.state!='in_progress' THEN p.items_json ELSE '答题中' END
+                FROM exam_attempts a JOIN exam_papers p ON p.id=a.paper_id AND p.user_id=a.user_id
+                WHERE a.user_id=? ORDER BY a.started_at""", (uid,)):
+            yield _block('\n'.join(row))
+            for review in conn.execute('SELECT item_id,before_json,after_json,reason,created_at FROM exam_reviews '
+                                       'WHERE attempt_id=? AND user_id=? ORDER BY id', (row[1], uid)):
+                yield _block('\n'.join(review))
+    if 'study_positions' in tables:
+        yield '## 课程复习 · 阅读进度'
+        for title, key, digest, page, done, updated in conn.execute('''
+                SELECT c.title,p.source_key,p.digest,p.last_page,p.completed,p.updated_at
+                FROM study_positions p JOIN courses c ON c.id=p.course_id
+                WHERE p.user_id=? ORDER BY p.updated_at DESC''', (uid,)):
+            yield _block(f"{title} · {key} · 第 {page} 页 · {'已读完' if done else '阅读中'} · {updated}\n版本：{digest}")
     yield '## 岗位 JD'
     for title, description, time, payload in conn.execute('''
         SELECT j.title, j.description, j.created_at, a.payload_json FROM jobs j

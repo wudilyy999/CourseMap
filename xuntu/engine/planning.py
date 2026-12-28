@@ -52,9 +52,9 @@ _OUTSIDE = set(('Excel VBA PowerPoint SPSS SAS R MATLAB Stata NumPy Photoshop Fi
                 'Spring SpringBoot Linux Shell Git Docker Kubernetes Redis Kafka MongoDB Elasticsearch Nginx '
                 'Spark PySpark Hadoop Hive Flink HBase ClickHouse ETL 数据仓库 大数据 分布式 微服务 消息队列 '
                 'PyTorch TensorFlow Keras XGBoost LightGBM 深度学习 大模型 LLM NLP 计算机视觉 强化学习 '
-                'A/B测试 统计学').split())
+                'A/B测试 统计学 AUC ROC 随机森林 集成学习 缓存').split())
 _EXTRA.update({'Kubernetes': ('K8s',), 'Go': ('Golang',), 'SpringBoot': ('Spring Boot',),
-               'A/B测试': ('AB测试', 'A/B实验', 'AB实验', 'A/B test'), '数据仓库': ('数仓',)})
+               'A/B测试': ('A/B 测试', 'AB测试', 'AB 测试', 'A/B实验', 'A/B 实验', 'AB实验', 'A/B test'), '数据仓库': ('数仓',)})
 
 
 def _key(word):
@@ -459,7 +459,8 @@ def _task(case, profile, targets, last, seen_transfer, today):
     words = _case_words(point, terms)
     must, bonus, hints = ([t for t in group if t in words] for group in targets)
     review = None if last else profile.get('reviews', {}).get(point)
-    if not (must or bonus or hints or last or review in _REVIEW_TIER):
+    paired = case['id'] in profile.get('paired_cases', ())
+    if not (must or bonus or hints or last or review in _REVIEW_TIER or paired):
         return None
 
     # 必需 > 职责与先修诊断 > 加分。Python 泛称优先用该岗位的典型情境诊断。
@@ -484,6 +485,8 @@ def _task(case, profile, targets, last, seen_transfer, today):
         if review in _REVIEW_TIER:
             tier = _REVIEW_TIER[review]
             reason += '；按个人复核排序：' + review
+    if paired:
+        reason += '；用于检验今日学习目标'
     if must:
         reason += '；JD 必需：' + _join(must)
     elif bonus:
@@ -521,14 +524,21 @@ def schedule(profile: dict, cases: list[dict], history: list[dict], days: int, m
         if not pending:
             break
         # 当天重新排程扣除已交卷的估算耗时，不因刷新产生额外任务。
-        budget = max(0, minutes - profile.get('spent', 0)) if day == 1 else minutes
-        for _ in range(budget // cost):
+        reserved = profile.get('learning_minutes', 0) if day == 1 else 0
+        budget = max(0, minutes - profile.get('spent', 0) - reserved) if day == 1 else minutes
+        day_cost = min(cost, max(3, budget)) if reserved else cost
+        pairs = profile.get('paired_cases', ()) if day == 1 else ()
+        for _ in range(budget // day_cost):
             ready = (cid for cid, task in pending.items() if task.start <= day)
-            cid = min(ready, key=lambda key: pending[key].rank(covered, points), default=None)
+            def rank(key):
+                base = pending[key].rank(covered, points)
+                return (*base[:4], key not in pairs, *base[4:])
+
+            cid = min(ready, key=rank, default=None)
             if cid is None:
                 break
             task = pending.pop(cid)
-            plan.append(dict(case_id=cid, day=day, minutes=cost, reason=task.reason))
+            plan.append(dict(case_id=cid, day=day, minutes=day_cost, reason=task.reason))
             covered.update(task.skills)
             points.add(task.point)
     return plan

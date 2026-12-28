@@ -57,6 +57,8 @@ def snapshot(conn, uid, job):
                              'sequence': trial['sequence']})
             for mistake in trial['payload'].get('mistakes', []):
                 mistakes[mistake] = mistakes.get(mistake, 0) + 1
+        if point.get('has_rubric') is False and not trials:
+            reason = '暂无配套面试量表，先核对课件。'
         points.append({**point, 'state': state, 'reason': reason, 'score': score,
                        'attempts': len(trials), 'due': due, 'events': len(history)})
     # 任务由实际状态和 JD 优先级决定；附可复查理由，不由 LLM 改写。
@@ -68,6 +70,6 @@ def snapshot(conn, uid, job):
     counts = {state: sum(p['state'] == state for p in points) for state in STATES}
     return {'job_id': job['id'], 'title': job['title'], 'points': points, 'counts': counts,
             'mastered': counts['已巩固'], 'total': len(points), 'attempts': sorted(attempts, key=lambda e: (e['time'], e['sequence'])),
-            'mistakes': mistakes, 'plan': [{**p, 'action': actions[p['state']]} for p in plan],
+            'mistakes': mistakes, 'plan': [{**p, 'action': ('查看课件' if p.get('has_rubric') is False else actions[p['state']])} for p in plan],
             'events': events, 'today': date.today().isoformat(),
             'measurement': '课程完成是阅读状态；分数为要点覆盖；掌握以独立复测证据为准。'}

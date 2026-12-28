@@ -85,29 +85,88 @@ class LearningLoopMixin:
             user = self._guard(stamp, conn, Permission.OWN_HISTORY)
             return review_service.revise(conn, user['id'], record_id, action, text, note)
 
-    def search_knowledge(self, query, *, scope='all', course_id=None, point_id=None, imported_only=False):
-        """范围必须显式选择，无结果时不静默扩大范围。"""
-        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 1000:
-            raise ValueError('请输入 1～1000 字问题。')
-        if scope not in ('all', 'course', 'point'):
-            raise ValueError('未知检索范围。')
-        job, catalog = self.require_job(), self.learning_catalog()
-        if scope != 'all':
-            if not course_id:
-                raise ValueError('请先选择课程。')
-            catalog = [c for c in catalog if c['id'] == course_id]
+    def search_knowledge(self, query, *, scope='all', course_id=None, point_id=None,
+                         imported_only=False, expand=True, source_key=None, source='all'):
+        """岗位模式保留当前目标岗位及知识点的归属校验。"""
+        stamp = self._stamp()
+        job = self.require_job()
         if scope == 'point':
             self._linked_point(job, course_id, point_id)
-        if imported_only:
-            from .engine.course_links import imported_catalog
-            catalog = imported_catalog(catalog, self.imported_documents())
-        pages = self.gateway.search(query.strip(), [point_id] if scope == 'point' else [], catalog)
+        return self._search_pages(query, scope, course_id, source_key, 'imported' if imported_only else source,
+                                  expand, stamp, job['id'], point_id)
+
+    def search_study(self, query, *, scope='course', course_id=None, source_key=None, source='all', expand=True):
+        if scope not in ('all', 'course', 'chapter'):
+            raise ValueError('请选择课程复习的检索范围。')
+        return self._search_pages(query, scope, course_id, source_key, source, expand, self._stamp())
+
+    def _search_pages(self, query, scope, course_id, source_key, source, expand, stamp, job_id=None, point_id=None):
+        from .course_study import _catalog
+        from .engine.course_lexicon import expand_query
         from .engine.retrieval import select_chunks
-        for page in pages:
-            page['chunks'] = select_chunks(page, query.strip())
-        return {'query': query.strip(), 'scope': scope, 'materials': pages,
-                'status': 'found' if pages else 'no_evidence',
-                'message': '仅在所选范围中查找；无结果时可手动切换到全部课程。'}
+        from .engine.teaching import grade
+        if not isinstance(query, str) or not 1 <= len(query.strip()) <= 1000:
+            raise ValueError('请输入 1～1000 字问题。')
+        if scope not in ('all', 'course', 'chapter', 'point') or source not in ('all', 'builtin', 'imported', 'text'):
+            raise ValueError('未知检索范围。')
+        if scope != 'all' and not course_id or scope == 'chapter' and not source_key:
+            raise ValueError('请先选择课程和章节。')
+        selected = None if scope == 'all' else course_id
+        catalog, refs, versions = {}, {}, {}
+        with self.db.transaction() as conn:
+            uid = self._guard(stamp, conn, Permission.LEARN, job_id)['id']
+            for course, chapter, pages in _catalog(self, conn, uid, selected):
+                if source != 'all' and source != chapter['source_kind']:
+                    continue
+                if scope == 'chapter' and chapter['source_key'] != source_key:
+                    continue
+                cid = course['id']
+                versions[cid] = course['content']
+                title = '数据库' if cid == 'database' and course['title'] == 'database' else course['title']
+                record = catalog.setdefault(cid, {'id': cid, 'title': title, 'sections': []})
+                for n, p in pages.items():
+                    refs[p['id']] = chapter
+                    if n is None:
+                        record['sections'].insert(0, p['content'])
+                    else:
+                        record['sections'].append(f"## 来源：{p['file_name']} · 第 {n} 页\n\n{p['content']}")
+        if selected and not catalog:
+            raise ValueError('课程或章节不可用，请重新选择。')
+        for record in catalog.values():
+            record['content'] = '\n\n'.join(record.pop('sections'))
+        plan = expand_query(query, selected, enabled=expand)
+        points = [point_id] if scope == 'point' else []
+        hits = self.gateway.search(query.strip(), points, list(catalog.values()), expansion=plan)
+        materials = []
+        seen = set()
+        for page in hits:
+            ref = refs.get(page['id'])
+            if not ref or ref['course_id'] != page.get('course_id'):
+                continue
+            identity = (ref['source_key'], page['page_number'])
+            if identity in seen:
+                continue
+            seen.add(identity)
+            page['imported'] = ref['source_kind'] == 'imported'
+            page.update({k: ref[k] for k in ('source_key', 'source_kind', 'digest', 'kind')})
+            chunks = select_chunks(page, query, expansion=plan)
+            page['chunks'] = chunks
+            page['grade'], page['reason'] = grade(page['content'], point_id if points else '')
+            if chunks:
+                best = chunks[0]
+                page.setdefault('matched_terms', best['matched_terms'])
+                page.update(chunk_id=best['id'], start=best['start'], end=best['end'], quote=best['content'])
+            materials.append(page)
+        with self.db.transaction() as conn:
+            self._guard(stamp, conn, Permission.LEARN, job_id)
+            for cid, record in catalog.items():
+                # 查询完成后重新检查发布状态；正文更新时不展示旧的定位链接。
+                current = conn.execute('SELECT content FROM courses WHERE id=? AND published=1', (cid,)).fetchone()
+                if not current or current[0] != versions[cid]:
+                    raise ValueError('课件已更新或下架，请重新检索。')
+        return {'query': query, 'scope': scope, 'materials': materials, 'expansion': plan,
+                'status': 'found' if materials else 'no_evidence',
+                'message': '当前范围无相关依据，请更换关键词或手动切换范围。'}
 
     def save_interview_draft(self, record_id, text):
         if not isinstance(text, str) or len(text) > 20000:

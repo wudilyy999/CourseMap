@@ -15,7 +15,9 @@ from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
 from .topics import COURSES, TOPICS
-from .course_lexicon import canonical_terms
+from .course_lexicon import canonical_terms, expand_query
+from .topic_registry import REGISTRY, normalize_term
+from .teaching import matcher, phrase_hits
 
 
 def page_chunks(material, limit=900):
@@ -38,14 +40,16 @@ def page_chunks(material, limit=900):
     return spans
 
 
-def select_chunks(material, query, top_k=3):
+def select_chunks(material, query, top_k=3, *, expansion=None):
     """页级召回后在页内按查询词和改写词进行块级筛选。"""
-    terms = set(_terms(_normalize(canonical_terms(query) + ' ' + ' '.join(rewrite(query)))))
+    plan = expansion or expand_query(query, material.get('course_id'))
+    terms = set(_terms(_normalize(query + ' ' + ' '.join(rewrite(query, expansion=plan)))))
     chunks = page_chunks(material)
     for chunk in chunks:
         tokens = set(_terms(_normalize(chunk['content'])))
-        chunk['matched_terms'] = sorted(terms & tokens)
-        chunk['score'] = len(terms & tokens) / max(1, len(terms))
+        phrases = [w for w in plan['terms'] if matcher(w).search(normalize_term(chunk['content']))]
+        chunk['matched_terms'] = phrases or sorted(terms & tokens)
+        chunk['score'] = bool(phrases) + len(terms & tokens) / max(1, len(terms))
     return sorted(chunks, key=lambda c: (-c['score'], c['start']))[:top_k]
 
 
@@ -85,7 +89,7 @@ def _read_pages(path):
         raise ValueError(f'无法读取课件：{path.name}') from exc
 
 
-def load_courses(root: Path) -> list[dict]:
+def load_courses(root: Path, *, keep_images=False) -> list[dict]:
     """按目录表顺序合并每门课。跳过无文本页，但不重排后续物理页码。"""
     courses = []
     for course_id, title in COURSES.items():
@@ -97,11 +101,16 @@ def load_courses(root: Path) -> list[dict]:
             if (path.name.startswith(('.', '~$')) or path.suffix.lower() not in {'.pdf', '.pptx'}
                     or path.is_symlink() or not path.is_file()):
                 continue
+            first = len(sections)
+            number = 0
             for number, text in enumerate(_read_pages(path), 1):
                 text = clean_page_text(text)
                 if text:
                     text = _PAGE.sub(r'> \g<0>', text)  # 课件里的同形标题只是引文
                     sections.append(f'## 来源：{path.name} · 第 {number} 页\n\n{text}')
+            if keep_images and number and len(sections) == first:
+                # 纯图原件只留目录标记，不向检索正文添加占位词。
+                sections.append(f'## 来源：{path.name} · 第 1 页')
         if sections:
             courses.append({'id': course_id, 'title': title, 'tag': _TAGS[course_id],
                             'summary': f'{title} · {len(sections)} 页可检索课件',
@@ -114,9 +123,10 @@ def clean_page_text(text):
     return '  \n'.join(line.rstrip() for line in text.splitlines()).strip()
 
 
-def _materials(course):
+def _materials(course, *, include_empty=False):
     """普通编辑文本没有原文件和物理页码。保留首个来源标题之前的手写内容。"""
     course_id, title = course['id'], course['title']
+    imported_names = course['imported_names'] if 'imported_names' in course.keys() else ()
     content = course['content'].replace('\r\n', '\n').replace('\r', '\n')
     parts = _PAGE.split(content)
     if parts[0].strip():
@@ -125,11 +135,11 @@ def _materials(course):
                'content': parts[0].strip()}
     for i in range(1, len(parts), 3):
         name, number, body = parts[i:i + 3]
-        if body.strip():
+        if body.strip() or include_empty:
             yield {'id': f'{course_id}:{quote(name, safe="")}:{number}', 'title': title,
                    'source': f'{title} · {name} · 第 {number} 页', 'course_id': course_id,
                    'file_name': name, 'page_number': int(number), 'content': body.strip(),
-                   'imported': name != f"{course_id}.{'pptx' if course_id == 'http' else 'pdf'}"}
+                   **({'imported': True} if name in imported_names else {})}
 
 
 _HAN = r'[\u3400-\u9fff]'
@@ -276,10 +286,11 @@ _DETAILS = (
 )
 
 
-def rewrite(query, *, contextual=False):
+def rewrite(query, *, contextual=False, course_id=None, expansion=None):
     """以可在原文中定位的术语表示口语意图，不返回预设页面或答案。"""
     text = _normalize(query)
-    return tuple(anchor for anchor, (strong, *weak) in _RULES.items()
+    plan = expansion or expand_query(query, course_id)
+    return tuple(plan['terms']) + tuple(anchor for anchor, (strong, *weak) in _RULES.items()
                  if (not contextual and strong.search(text)) or all(p.search(text) for p in weak))
 
 
@@ -303,7 +314,7 @@ class Retriever:
                 logging.getLogger(__name__).warning('本地句向量不可用，改用离线词法检索：%s', type(exc).__name__)
 
     def search(self, *, query: str, knowledge_point_ids: list[str], top_k: int,
-               catalog: list[dict], timeout: float) -> dict:
+               catalog: list[dict], timeout: float, expansion=None, course_id=None) -> dict:
         deadline = monotonic() + timeout
 
         def check_time():
@@ -311,6 +322,35 @@ class Retriever:
                 raise TimeoutError('课程检索超时')
 
         check_time()
+        extensions = [REGISTRY[key] for key in knowledge_point_ids if key in REGISTRY and key not in TOPICS]
+        if course_id is not None:
+            catalog = [c for c in catalog if c['id'] == course_id]
+        if extensions:
+            allowed = {cid for t in extensions for cid in t.course_ids}
+            catalog = [c for c in catalog if c['id'] in allowed]
+            if not query:
+                query = ' '.join(t.title for t in extensions)
+        plan = expansion or expand_query(query, course_id)
+        if extensions:
+            # 已选知识点的问答只在其术语实际出现的页面内再检索。
+            anchors = [matcher(word) for topic in extensions for word in topic.aliases]
+            if not plan['terms']:
+                plan = expand_query(' '.join(t.title for t in extensions), course_id)
+        if top_k <= 0 or (plan['hints'] and not plan['terms']):
+            return {'materials': []}
+        if plan['terms'] and not (TOPICS.keys() & set(knowledge_point_ids)):
+            unique = {}
+            for course in catalog:
+                if course.get('published', True):
+                    for item in _materials(course):
+                        check_time()
+                        if extensions:
+                            normalized = normalize_term(item['content'])
+                            if not any(regex.search(normalized) for regex in anchors):
+                                continue
+                        if details_supported(query, item['content']):
+                            unique.setdefault(item['id'], item)
+            return {'materials': phrase_hits(unique.values(), plan, check_time)[:top_k]}
         raw = query
         query = _normalize(canonical_terms(query))
         terms = _terms(query)

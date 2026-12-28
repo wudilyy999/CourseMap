@@ -6,11 +6,13 @@ import re
 from uuid import uuid4
 
 from .auth_service import utc_now
+from .lecture_format import without_code
 
 
 def verification(text, evidence):
     """核验引文是否存在于此次检索快照；不把语义正确性伪装成字符串校验。"""
-    blocks = [block for block in text.split('\n\n') if block.startswith('> ')]
+    blocks = [block for block, visible in zip(text.split('\n\n'), without_code(text).split('\n\n'))
+              if visible.startswith('> ')]
     quotes = ['\n'.join(line[2:] if line.startswith('> ') else line for line in b.splitlines()).strip()
               for b in blocks]
     normalize = lambda s: ' '.join(s.split())

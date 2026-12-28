@@ -94,6 +94,13 @@ CREATE TABLE IF NOT EXISTS qa_messages (
 CREATE INDEX IF NOT EXISTS idx_qa_context ON qa_messages(user_id,job_id,course_id,point_id,id);
 
 -- 每个账号的每个岗位独立保存一份工作台快照，换岗不覆盖历史练习。
+CREATE TABLE IF NOT EXISTS coach_learning_catalog (
+    id TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK(role IN ('data','backend','ml')),
+    payload_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_coach_learning_role ON coach_learning_catalog(role);
+
 CREATE TABLE IF NOT EXISTS coach_states (
     user_id INTEGER NOT NULL,
     job_id TEXT NOT NULL,
@@ -193,4 +200,66 @@ CREATE TABLE IF NOT EXISTS document_sources (
     imported_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     created_at TEXT NOT NULL,
     UNIQUE(course_id, file_name)
+);
+
+CREATE TABLE IF NOT EXISTS study_positions (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    course_id TEXT NOT NULL REFERENCES courses(id),
+    source_key TEXT NOT NULL CHECK(length(source_key)>0),
+    digest TEXT NOT NULL CHECK(length(digest)=64 AND digest NOT GLOB '*[^a-f0-9]*'),
+    last_page INTEGER NOT NULL CHECK(typeof(last_page)='integer' AND last_page>=1),
+    completed INTEGER NOT NULL CHECK(completed IN (0,1)),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(user_id,course_id,source_key,digest)
+);
+
+-- 课程复习独立于岗位。笔记与出处按来源版本隔离。
+CREATE TABLE IF NOT EXISTS study_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    course_id TEXT NOT NULL REFERENCES courses(id),
+    source_key TEXT NOT NULL, digest TEXT NOT NULL,
+    page_number INTEGER NOT NULL CHECK(page_number >= 1),
+    kind TEXT NOT NULL CHECK(kind IN ('bookmark','note')),
+    quote TEXT NOT NULL, body TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_study_bookmark
+    ON study_notes(user_id,course_id,source_key,digest,page_number) WHERE kind='bookmark';
+CREATE TABLE IF NOT EXISTS study_dialogues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    course_id TEXT NOT NULL REFERENCES courses(id),
+    source_key TEXT NOT NULL, digest TEXT NOT NULL,
+    page_number INTEGER NOT NULL CHECK(page_number >= 1),
+    task TEXT NOT NULL CHECK(task IN ('translate','explain','question')),
+    question TEXT NOT NULL, answer TEXT NOT NULL, evidence_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_study_dialogue
+    ON study_dialogues(user_id,course_id,source_key,digest,page_number);
+
+CREATE TABLE IF NOT EXISTS exam_papers (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    course_id TEXT NOT NULL REFERENCES courses(id),
+    settings_json TEXT NOT NULL, items_json TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE(id,user_id)
+);
+CREATE TABLE IF NOT EXISTS exam_attempts (
+    id TEXT PRIMARY KEY NOT NULL, paper_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    state TEXT NOT NULL CHECK(state IN ('in_progress','pending_review','graded')),
+    started_at TEXT NOT NULL, deadline_at TEXT NOT NULL CHECK(deadline_at > started_at),
+    answers_json TEXT NOT NULL, grading_json TEXT NOT NULL, submitted_at TEXT,
+    CHECK((state='in_progress')=(submitted_at IS NULL)),
+    FOREIGN KEY(paper_id,user_id) REFERENCES exam_papers(id,user_id),
+    UNIQUE(id,user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_exam_time ON exam_attempts(user_id,started_at DESC);
+CREATE TABLE IF NOT EXISTS exam_reviews (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    attempt_id TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),
+    item_id TEXT NOT NULL, before_json TEXT NOT NULL, after_json TEXT NOT NULL,
+    reason TEXT NOT NULL CHECK(length(trim(reason))>0), created_at TEXT NOT NULL,
+    FOREIGN KEY(attempt_id,user_id) REFERENCES exam_attempts(id,user_id)
 );

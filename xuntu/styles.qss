@@ -66,6 +66,30 @@ QTabBar::tab:hover { color: #087963; }
 QTabBar::tab:selected { color: #087963; border-bottom: 2px solid #087963; font-weight: 600; }
 QTabBar::tab:disabled { color: #95a8a1; }
 QTabWidget#readingTabs QTabBar::tab { padding: 9px 10px; margin-right: 1px; font-size: 13px; }
+/* 备考教练 · 复盘 */
+QScrollArea#reviewSheet { border: none; }
+QLabel#reviewTitle { color: #126b5b; font-size: 16px; font-weight: 600; }
+QLabel#reviewHeading { color: #162e2c; font-size: 19px; font-weight: 700; }
+QLabel#reviewPoint { color: #1b3934; font-size: 16px; font-weight: 600; }
+QLabel#reviewCaption { color: #506763; font-size: 13px; font-weight: 600; }
+QLabel#reviewWrong { color: #993426; font-size: 14px; }
+QFrame#reviewAnswer { background: #f1f5f6; border-radius: 9px; }
+QFrame#reviewAction { background: #114b43; border-radius: 14px; }
+QLabel#reviewActionTitle { color: #9ce5cc; font-size: 14px; font-weight: 600; }
+QLabel#reviewHint { color: #e4f4ef; font-size: 14px; }
+QLabel#reviewSchedule { color: #c2dfd7; font-size: 13px; }
+QFrame#reviewAction QPushButton { background: #bdf5d9; color: #104c42; border: 1px solid #bdf5d9; padding: 9px 20px; font-weight: 700; }
+QFrame#reviewAction QPushButton:hover { background: #e1fff0; border-color: #e1fff0; }
+QFrame#reviewAction QPushButton:focus { border-color: #16392f; }
+QLabel#reviewBadge { border-radius: 6px; padding: 4px 9px; font-weight: 600; font-size: 13px; }
+QLabel#reviewBadge[tone="green"] { background: #d7f3e5; color: #08644d; }
+QLabel#reviewBadge[tone="amber"] { background: #ffebbc; color: #824900; }
+QLabel#reviewBadge[tone="red"] { background: #ffe1dc; color: #a12d20; }
+QFrame#reviewCheck { border-radius: 9px; }
+QFrame#reviewCheck[tone="green"] { background: #f1faf6; }
+QFrame#reviewCheck[tone="red"] { background: #fff5f2; }
+QFrame#reviewCheck[tone="amber"] { background: #fffaef; }
+QFrame#reviewExample { background: #eef6fa; border-radius: 10px; }
 QProgressBar { border: none; border-radius: 6px; background: #e7f0ec; min-height: 18px; text-align: center; color: #164c3f; font-size: 12px; }
 QProgressBar::chunk { background: #96dbc4; border-radius: 6px; }
 QTableWidget { background: #fff; alternate-background-color: #f9fbfa; border: 1px solid #dfe8e5; border-radius: 9px; selection-background-color: #e3f3ee; selection-color: #076c58; outline: none; }
@@ -99,3 +123,24 @@ QPushButton#entry:focus { border-color: #b5dacc; }
 QPushButton#entry:hover { background: #f5faf7; }
 QPushButton#entry:pressed { background: #eaf4ef; }
 QLabel#trailStep { color: #087963; font-size: 15px; font-weight: 600; background: #e3f3ee; padding: 6px 7px; border-radius: 8px; }
+
+/* 工作区：固定导航、页头与阅读工具 */
+QFrame#routeBar { background: #fff; border-bottom: 1px solid #dfe8e5; }
+QFrame#routeLine { background: #d7e5df; border: none; }
+QLabel#pageTitle { color: #123e35; font-size: 21px; font-weight: 700; }
+QLabel#pageHint { color: #58746b; font-size: 13px; }
+QLabel#welcome { color: #163f36; font-size: 26px; font-weight: 700; }
+QLabel#navSection { color: #68827b; padding: 10px 13px 3px; font-size: 12px; }
+QPushButton#navButton { padding: 8px 12px; }
+QPushButton#routeBack { background: #eef7f3; border: 1px solid #d9ebe3; color: #086653; padding: 8px 12px; font-weight: 600; }
+QPushButton#routeBack:hover, QPushButton#routeBack:focus { background: #ddf1e9; border-color: #81b8a8; }
+QPushButton#routeTool { padding: 7px 10px; font-size: 13px; }
+QPushButton#routeEntry { background: transparent; border: 1px solid transparent; padding: 0; }
+QPushButton#routeEntry:hover, QPushButton#routeEntry:focus { background: #f3f9f6; border: 1px solid #d9ebe3; }
+QPushButton#registerSwitch { background: #ecf7f2; color: #066752; font-weight: 600; border-color: #d3e9df; }
+QPushButton#registerSwitch:hover, QPushButton#registerSwitch:focus { background: #ddf1e9; border-color: #81b8a8; }
+QWidget#pager QPushButton, QWidget#pager QSpinBox { padding: 6px 8px; font-size: 13px; }
+QWidget#pager QSpinBox { padding-right: 24px; }
+QPushButton#fitPage { padding: 7px 9px; }
+QScrollArea#paper, QScrollArea#paper > QWidget > QWidget { background: #eff4f2; border-radius: 6px; }
+QPushButton#textButton:checked { color: #076653; background: #e3f4ed; }

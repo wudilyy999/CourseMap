@@ -26,7 +26,7 @@ def icon():
 
 def build():
     icon()
-    data = ['resources/up.svg', 'resources/down.svg', 'resources/cases.json', 'resources/jobs.json', 'resources/interviews.json', 'resources/train.json', 'resources/icon.png', 'xuntu/styles.qss', 'xuntu/schema.sql']
+    data = ['resources/up.svg', 'resources/down.svg', 'resources/cases.json', 'resources/jobs.json', 'resources/interviews.json', 'resources/coach_learning.json', 'resources/course_topics.json', 'resources/train.json', 'resources/icon.png', 'xuntu/styles.qss', 'xuntu/wide.qss', 'xuntu/schema.sql', 'resources/course_graph.json', 'resources/exam']
     # 不捆绑管理员临时增加的课件或本机资料。
     for cid in ('python', 'sql', 'ml', 'http', 'data'):
         extension = 'pptx' if cid == 'http' else 'pdf'

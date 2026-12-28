@@ -5,6 +5,8 @@ from time import monotonic
 from unicodedata import normalize
 
 from ..integration import BusinessError
+from ..lecture_format import example_markdown
+from .learning_examples import EXAMPLES
 from .analysis import LEVELS
 from .retrieval import details_supported, rewrite
 from .topics import TOPICS
@@ -237,6 +239,35 @@ def _related_quote(pages, query, question, deadline):
     return result
 
 
+_LOCAL_TEACHING = {
+    'http.async': (
+        '### 从课件出发：等待与并发\n\n'
+        '同步 I/O 常让调用方等到结果再往下走。异步 I/O 把等结果的时间留给其他任务；'
+        '结果就绪后，再恢复原来的任务。异步处理并不会让网络更快，也不会自动重试。\n\n'
+        '### 从请求超时推到重试预算\n\n'
+        '客户端超时只代表它没在规定时间内收到结果，请求可能已经在服务端提交。'
+        '假设调用的总预算是 800 毫秒，第一次尝试用了 300 毫秒，退避等待 100 毫秒，'
+        '第二次最多剩 400 毫秒。若首次已经消耗完整预算，就不再发第二次请求。\n\n'
+        '### 岗位场景：响应丢失后还能重试吗？\n\n'
+        '如果请求是在创建订单，直接重发可能重复下单。让两次尝试携带同一个幂等键，'
+        '在服务端把幂等记录和订单写入放到同一事务；同键重放时返回已有结果，'
+        '同键不同参数应拒绝。读操作则按其语义和错误类型判断能否重试。'
+        '面试时先问清操作是否有副作用，再解释时限、可重试错误，以及如何测“已提交但丢响应”和并发重复提交。'),
+    'sql.join': (
+        '### 从连接原理到业务报表\n\n'
+        '先说明每张表一行代表什么，再判断连接是一对一还是一对多。订单连订单项后，'
+        '订单金额会按明细条数重复；若目标是订单总额，应先把结果恢复到一行一单，再汇总。'
+        '若目标还要保留零订单用户，从用户表左连接，右表过滤条件放在 ON 内或在连接前过滤。'
+        '用一个没下单的人和一个下了两条明细的人跑小样本，核对行数、分母和总额。'),
+    'ml.evaluation': (
+        '### 从混淆矩阵到模型上线\n\n'
+        '精确率回答“报出来的有多少是真的”，召回率回答“真的有多少报出来了”。'
+        '如果把告警阈值下调，可能多发现真阳性，也可能带来更多误报。'
+        '先问清谁承受漏报和误报的代价，再用带标签的独立数据比较各阈值下的结果；'
+        '若团队一天只能人工核查 100 条，还要把核查容量纳入阈值选择。'),
+}
+
+
 class LearningGenerator:
     def generate(self, *, job: dict, knowledge_point: dict, materials: list[dict], timeout: float) -> dict:
         deadline = monotonic() + timeout
@@ -262,9 +293,16 @@ class LearningGenerator:
                 quotes.append(_quote(core[:3], _citation(page)))
         if not quotes:
             raise BusinessError('NO_MATERIALS', '没有可引用的课件原文和来源，请补充资料。')
+        goal = knowledge_point.get('teaching_context', {}).get('goal')
+        if goal:
+            parts.append(f'今日目标：{goal}')
+        if key in _LOCAL_TEACHING:
+            parts.extend(['## 本地讲解', _LOCAL_TEACHING[key]])
+        if key in EXAMPLES:
+            parts.append(example_markdown(EXAMPLES[key]))
         parts.extend(['## 课件原文', *dict.fromkeys(quotes), '## 学习建议与练习'])
         task = _PRACTICE.get(key, '自拟一个输入，写下操作步骤和预期结果，再逐步验证。')
-        parts.append(f'1. 对照上面的原文，圈出“{title}”的关键术语，合上课件用一句话复述。\n'
+        parts.append(f'1. 对照课件原页，圈出“{title}”的关键术语，合上课件用一句话复述。\n'
                      f'2. {task}\n3. 回到标注的来源，逐条核对你的解释，标出没有原文支持的部分。')
         _check_time(deadline)
         return {'markdown': '\n\n'.join(parts)}
@@ -281,7 +319,16 @@ class LearningGenerator:
         previous = None
         context = set()
         for turn in reversed(history):
-            previous = next((p for _, passages in pages for p in passages if p.text in turn['answer']), None)
+            # 多行 Markdown 引用带有逐行的 > 前缀，先还原正文再做逐字核对。
+            quoted = re.sub(r'(?m)^> ', '', turn['answer'])
+            previous = next((p for _, passages in pages for p in passages if p.text in quoted), None)
+            if previous is None and not query and _MORE.search(question):
+                # 短引文可能在段落中间结束，只用原页能复核的引用恢复上一问的检索意图。
+                for block in re.findall(r'(?m)(?:^> [^\n]*(?:\n|$))+', turn['answer']):
+                    quote = re.sub(r'(?m)^> ', '', block).strip()
+                    if len(quote) >= 12 and any(quote in m['content'] for m in materials):
+                        query = _terms(turn['question'], question=True)
+                        break
             if previous:
                 context = _terms(turn['question'], question=True) & previous.terms
                 break

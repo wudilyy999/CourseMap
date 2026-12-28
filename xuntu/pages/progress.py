@@ -7,8 +7,9 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLineEdit, QPlainTextEdit,
                                QTabWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from ..widgets import Page, button, card, label, table, feedback
-from ._reading import Reader
+from ..widgets import Page, button, card, label, table, feedback, display_time
+from ._reading import Reader, text_html
+from .course_map import CourseMap
 
 COLORS = {'未诊断': '#84939f', '学习中': '#3e7fcb', '薄弱': '#d36543', '待复测': '#b78222', '已巩固': '#11876b'}
 
@@ -74,6 +75,8 @@ class LearningChart(QWidget):
 
     def set_data(self, data):
         self.data = data
+        if self.mode == 'errors':
+            self.setToolTip('\n'.join(f'{name}：{count} 次' for name, count in data[:5]))
         self.update()
 
     def paintEvent(self, event):
@@ -105,32 +108,40 @@ class LearningChart(QWidget):
             else:
                 top = self.data[:5]
                 peak = max(value for _, value in top)
+                start = min(450, self.width() // 2)
                 for i, (name, value) in enumerate(top):
                     y = 10 + i * 35
                     p.setPen(QColor('#455d63'))
-                    text = p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, 180)
+                    text = p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, start - 24)
                     p.drawText(12, y + 15, text)
-                    width = (self.width() - 225) * value / peak
-                    p.fillRect(QRectF(195, y + 3, max(3, width), 15), QColor('#d68b56'))
-                    p.drawText(int(202 + width), y + 15, str(value))
+                    width = (self.width() - start - 38) * value / peak
+                    p.fillRect(QRectF(start, y + 3, max(3, width), 15), QColor('#d68b56'))
+                    p.drawText(int(start + 7 + width), y + 15, str(value))
 
 
 class ProgressPage(Page):
     def __init__(self, service):
-        super().__init__(service, '成长与核验', '岗位 → 有据学习 → 练习 → 独立复测，每一次变化都能回查。')
+        super().__init__(service, '地图与进度', '查看岗位要求、练习结果和待复测的知识点。')
         self.overview, self.record = None, None
+        self.mode = QComboBox()
+        self.mode.addItems(['岗位成长与核验', '课程知识地图'])
+        self.tools.addWidget(self.mode)
+        self.course_map = CourseMap(self)
+        self.body.addWidget(self.course_map, 1)
+        self.mode.activated.connect(lambda i: self.refresh({'course_view': i == 1}))
         self.metrics = label('', 'accent')
         self.body.addWidget(self.metrics)
         panel, box = card()
         box.addWidget(label('岗位知识地图 · 点击节点查看课程', 'sectionTitle'))
+        self.job_panel = panel
         self.map = KnowledgeMap()
         self.map.setMaximumHeight(300)
         self.map.selected.connect(self.open_learning)
         box.addWidget(self.map)
-        self.body.addWidget(panel)
         self.tabs = QTabWidget()
         route = QWidget()
         layout = QVBoxLayout(route)
+        layout.addWidget(panel)
         self.tasks = table(['知识点', '状态', '推荐原因', '下一步'])
         layout.addWidget(self.tasks)
         self.tabs.addTab(route, '学习路线')
@@ -150,48 +161,63 @@ class ProgressPage(Page):
         audit = QWidget()
         layout = QVBoxLayout(audit)
         self.records = QComboBox()
+        self.records.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.records.currentIndexChanged.connect(self.load_record)
         layout.addWidget(self.records)
         self.audit_status = label('', 'feedback')
         layout.addWidget(self.audit_status)
         self.readers = QTabWidget()
         self.original, self.raw, self.evidence, self.difference = Reader(), Reader(), Reader(), Reader()
-        for reader, title in ((self.original, '原始建议'), (self.raw, '原始输出'),
-                              (self.evidence, '独立核验与证据'), (self.difference, '修正差异与轨迹')):
+        self.revised = QPlainTextEdit()
+        self.revised.setPlaceholderText('核验后在这里修改建议，原文会保留。')
+        for reader, title in ((self.original, '原始建议'), (self.evidence, '核对原文'),
+                              (self.revised, '编辑修正稿'), (self.difference, '修改记录'), (self.raw, '原始数据')):
             self.readers.addTab(reader, title)
         self.readers.setMinimumHeight(220)
-        layout.addWidget(self.readers)
-        self.revised = QPlainTextEdit()
-        self.revised.setPlaceholderText('先对照原文独立核验，再填写人工修正后的内容；原始输出将永久保留。')
-        self.revised.setMinimumHeight(100)
-        self.revised.setMaximumHeight(140)
-        layout.addWidget(self.revised)
+        layout.addWidget(self.readers, 1)
         self.note = QLineEdit()
-        self.note.setPlaceholderText('填写具体核验依据、修正理由或复核结论，不代填真实人工意见')
+        self.note.setPlaceholderText('填写核验依据、修改理由或复核结论')
         layout.addWidget(self.note)
         row = QHBoxLayout()
-        for title, action in (('1 独立核验', '独立核验'), ('2 保存人工修正', '人工修正'), ('3 复核并留差异', '复核')):
-            row.addWidget(button(title, lambda checked=False, a=action: self.apply_review(a)))
+        self.steps = []
+        for title, action in (('1  记录核验', '独立核验'), ('2  保存修正稿', '人工修正'), ('3  完成复核', '复核')):
+            control = button(title, lambda checked=False, a=action: self.apply_review(a))
+            row.addWidget(control)
+            self.steps.append(control)
         layout.addLayout(row)
         self.tabs.addTab(audit, '建议核验工作台')
-        self.body.addWidget(self.tabs)
+        self.body.addWidget(self.tabs, 1)
         self.status = label('', 'feedback')
         self.body.addWidget(self.status)
 
     def refresh(self, payload=None):
-        self.reset_session()
+        target = payload or {}
+        course = target.get('course_view', bool(target.get('course_id')) or
+                            (not self.service.job and not target.get('audit')))
+        self.mode.setCurrentIndex(int(course))
+        self.page_hint.setText('选择知识点，查看课件或开始章节练习。'
+                                             if course else '查看岗位要求、练习结果和待复测的知识点。')
+        self.course_map.setVisible(course)
+        for w in (self.metrics, self.job_panel, self.tabs):
+            w.setVisible(not course)
+        self.clear_job()
+        if course:
+            self.course_map.refresh(target)
+            return
         if not self.service.job:
             self.metrics.setText('先在岗位分析中建立目标。')
             return
         self.overview = self.service.learning_overview()
         o = self.overview
         self.metrics.setText(f"{o['title']}  ·  {o['total']} 个知识点  ·  薄弱 {o['counts']['薄弱']}  ·  "
-                             f"待复测 {o['counts']['待复测']}  ·  已巩固 {o['mastered']}  |  {self.service.execution_mode}")
+                             f"待复测 {o['counts']['待复测']}  ·  已巩固 {o['mastered']}")
         self.map.set_points(o['points'])
         self.tasks.setRowCount(len(o['plan']))
         for i, point in enumerate(o['plan']):
             for j, value in enumerate((point['title'], point['state'], point['reason'])):
-                self.tasks.setItem(i, j, QTableWidgetItem(value))
+                cell = QTableWidgetItem(value)
+                cell.setToolTip(value)
+                self.tasks.setItem(i, j, cell)
             self.tasks.setCellWidget(i, 3, button(point['action'], lambda checked=False, p=point: self.next_step(p)))
         numeric = [a for a in o['attempts'] if a['source'] == '普通面试' and a['score'] is not None]
         self.scores.set_data(numeric)
@@ -205,7 +231,9 @@ class ProgressPage(Page):
             self.attempts.setCellWidget(i, 4, button('查看', lambda checked=False, t=trial: self.open_attempt(t)))
         self.records.blockSignals(True)
         for record in self.service.review_records():
-            self.records.addItem(f"{record['kind']} · {record['state']} · {record['mode']} · {record['created_at'][:19]}", record['id'])
+            mode = record['mode'] if 'AI' in record['mode'] or '本机模型' in record['mode'] else '本地分析'
+            self.records.addItem(f"{record['kind']} · {record['state']} · {mode} · {display_time(record['created_at'], True)}", record['id'])
+            self.records.setItemData(self.records.count()-1, record['mode'], Qt.ItemDataRole.ToolTipRole)
         self.records.blockSignals(False)
         if self.records.count():
             self.load_record()
@@ -218,7 +246,10 @@ class ProgressPage(Page):
             self.go('learning', {'knowledge_point_id': point_id, 'course_id': point['course_ids'][0]})
 
     def next_step(self, point):
-        if point['state'] in ('薄弱', '学习中'):
+        if point.get('has_rubric') is False:
+            source = next(iter(point.get('course_evidence', [])), {'query': point['title']})
+            self.go('learning', {'mode': 'course', 'return_to': 'progress', **source})
+        elif point['state'] in ('薄弱', '学习中'):
             self.open_learning(point['id'])
         elif point['state'] == '待复测':
             self.go('coach', {'practice': True, 'point_id': point['id']})
@@ -233,12 +264,38 @@ class ProgressPage(Page):
         if not record_id:
             return
         self.record = r = self.service.review_record(record_id)
-        self.original.show_markdown(r['original_text'])
-        self.raw.setPlainText(json.dumps(r['raw'], ensure_ascii=False, indent=2))
-        self.evidence.setPlainText(json.dumps({'独立核验': r['verified'], '原始证据': r['evidence']}, ensure_ascii=False, indent=2))
-        self.difference.setPlainText(r['diff'] + '\n\n' + json.dumps(r['steps'], ensure_ascii=False, indent=2))
+        self.note.setEnabled(True)
+        self.readers.setVisible(True)
+        self.steps[0].setEnabled(True)
+        self.steps[1].setEnabled(any(step['action'] == '独立核验' for step in r['steps']))
+        self.readers.setTabEnabled(self.readers.indexOf(self.revised), self.steps[1].isEnabled())
+        self.steps[2].setEnabled(bool(r['steps'] and r['steps'][-1]['action'] == '人工修正'))
+        self.note.clear()
+        self.readers.setCurrentIndex(0)
+        self.original.show_lesson(r['original_text'])
+        self.raw.setPlainText(json.dumps({k: r[k] for k in ('raw', 'verified', 'evidence', 'steps')},
+                                         ensure_ascii=False, indent=2))
+        check = r['verified']
+        quotes = check['quotes']
+        matched = sum(q['matched'] for q in quotes)
+        summary = f'引文匹配 {matched}/{len(quotes)}' if quotes else '无直接引文，请人工核对'
+        self.audit_status.setText(f"{r['state']}　·　{summary}　·　请对照原文判断建议是否合理")
+        parts = [f'<h3>{summary}</h3>']
+        for i, q in enumerate(quotes, 1):
+            result = '匹配到原句' if q['matched'] else '未找到原句'
+            color = '#087963' if q['matched'] else '#aa451e'
+            parts.append(f'<p style="color:{color}"><b>{i}. {result}</b>　'
+                         f'{text_html("、".join(map(str, q["sources"])))}</p><p>{text_html(q["quote"])}</p>')
+        for entry in r['evidence']:
+            name = entry.get('source') or entry.get('id') or '评分依据'
+            parts.append(f'<h3>{text_html(str(name))}</h3><p>{text_html(entry.get("content") or "详见原始数据")}</p>')
+        self.evidence.setHtml(''.join(parts))
+        history = [f'<h3>{display_time(step["created_at"], True)}　{text_html(step["action"])}</h3>'
+                   f'<p>{text_html(step["note"])}</p>' for step in r['steps']]
+        if r['diff']:
+            history.append(f'<h3>修正前后对比</h3><p>{text_html(r["diff"])}</p>')
+        self.difference.setHtml(''.join(history) or '<p>暂无修改记录。完成核验后，这里会显示你的依据和修改内容。</p>')
         self.revised.setPlainText(r['revised_text'] or r['original_text'])
-        self.audit_status.setText(f"{r['state']} · 原文引用校验：{r['verified']['citation_valid']} · 人工判断需填写依据并确认")
 
     def apply_review(self, action):
         if not self.record:
@@ -250,10 +307,19 @@ class ProgressPage(Page):
             return
         self.note.clear()
         self.load_record()
+        self.readers.setCurrentWidget(self.revised if action == '独立核验' else self.difference)
+        i = self.records.currentIndex()
+        parts = self.records.currentText().split(' · ')
+        parts[1] = self.record['state']
+        self.records.setItemText(i, ' · '.join(parts))
         feedback(self.status, action + '已留档，原始输出未被覆盖。', 'success')
         self.changed.emit()
 
     def reset_session(self):
+        self.course_map.reset()
+        self.clear_job()
+
+    def clear_job(self):
         self.overview = self.record = None
         self.map.set_points([])
         self.metrics.clear()
@@ -262,5 +328,10 @@ class ProgressPage(Page):
         self.scores.set_data([])
         self.errors.set_data([])
         self.records.clear()
+        self.readers.hide()
+        self.note.setEnabled(False)
+        self.audit_status.setText('暂无建议。完成岗位分析、生成讲义或提交面试后可在这里核对。')
+        for step in self.steps:
+            step.setEnabled(False)
         for widget in (self.original, self.raw, self.evidence, self.difference, self.revised, self.note, self.status):
             widget.clear()

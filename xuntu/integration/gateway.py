@@ -107,8 +107,11 @@ class BusinessGateway:
         points(result.get('knowledge_points'))
         return result
 
-    def search(self, query, knowledge_point_ids, catalog):
-        result = self.call('retriever', 'search', query=query, knowledge_point_ids=knowledge_point_ids, top_k=self.top_k, catalog=catalog)
+    def search(self, query, knowledge_point_ids, catalog, *, expansion=None):
+        from ..engine.retrieval import Retriever
+        options = {'expansion': expansion} if expansion and isinstance(self.modules.retriever, Retriever) else {}
+        result = self.call('retriever', 'search', query=query, knowledge_point_ids=knowledge_point_ids,
+                           top_k=self.top_k, catalog=catalog, **options)
         materials = objects(result.get('materials'))
         seen = set()
         for item in materials:

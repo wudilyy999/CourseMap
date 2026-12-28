@@ -5,6 +5,9 @@ from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtGui import QPainter
 
 PATHS = {
+    "back": '<path d="M20 12H4m7-7-7 7 7 7"/>',
+    "home": '<path d="M3 10 12 3l9 7v10H3zM9 20v-7h6v7"/>',
+    "map": '<path d="M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/>',
     "coach": '<circle cx="12" cy="12" r="9"/><path d="M16.5 7.5l-2.7 6.3-6.3 2.7 2.7-6.3z"/>',
     "dashboard": '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
     "job": '<rect x="3" y="7" width="18" height="14" rx="3"/><path d="M8 7V4h8v3M3 12h18M10 12v3h4v-3"/>',

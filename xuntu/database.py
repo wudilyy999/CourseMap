@@ -20,6 +20,9 @@ class Database:
             # executescript 会先提交已有事务，所以在脚本内显式包裹建表事务。
             schema = (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
             conn.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;")
+        from .coach_learning import install
+        with self.transaction(write=True) as conn:
+            install(conn)
 
     @contextmanager
     def transaction(self, write=False):

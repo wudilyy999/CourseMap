@@ -7,5 +7,7 @@
   "course_root": "resources/courses",
   "training_file": "resources/train.json",
   "window_width": 1260,
-  "window_height": 820
+  "window_height": 820,
+  "cloud_base": "https://api.deepseek.com",
+  "cloud_model": "deepseek-flash"
 }

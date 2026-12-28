@@ -27,7 +27,7 @@ class Settings:
     window_width: int = 1260
     window_height: int = 820
     cloud_base: str = 'https://api.deepseek.com'
-    cloud_model: str = ''
+    cloud_model: str = 'deepseek-flash'
 
     def __post_init__(self):
         if self.provider not in ('offline', 'ollama', 'local-api'):

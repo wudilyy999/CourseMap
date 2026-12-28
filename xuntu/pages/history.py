@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
 from ..icons import glyph
 from ..tasks import AsyncTask
 from ..widgets import Page, button, card, label, table, EmptyState, display_time, feedback
-from ._reading import Reader
+from ._reading import Reader, show_report
 
 
 class HistoryPage(Page):
@@ -52,6 +52,12 @@ class HistoryPage(Page):
             self.empty_states.append(empty)
             self.tabs.addTab(container, name)
         box.addWidget(self.tabs, 1)
+        exams = QWidget()
+        exam_box = QVBoxLayout(exams)
+        self.exam_table = table(['开始时间', '课程', '题数', '成绩与状态', '操作'])
+        exam_box.addWidget(self.exam_table)
+        exam_box.addWidget(button('新建课程测验', lambda: self.go('exam')))
+        self.tabs.addTab(exams, '试卷记录')
         self.empty = label("", "feedback")
         self.body.addWidget(self.empty)
         self.search.textChanged.connect(self.populate)
@@ -64,6 +70,7 @@ class HistoryPage(Page):
         self.search.clear()
         self.learning_table.setRowCount(0)
         self.interview_table.setRowCount(0)
+        self.exam_table.setRowCount(0)
         self.empty.clear()
         self.tabs.setCurrentIndex(0)
 
@@ -71,7 +78,7 @@ class HistoryPage(Page):
         with QSignalBlocker(self.search):
             self.search.clear()
         if isinstance(payload, dict):
-            self.tabs.setCurrentIndex(1 if payload.get("tab") == "interview" else 0)
+            self.tabs.setCurrentIndex({'interview': 1, 'exam': 2}.get(payload.get('tab'), 0))
         self.empty.clear()
         # 搜索只过滤当前账号的列表摘要，不随每个按键重新读取全部课件和答案。
         self.records.clear()
@@ -84,6 +91,11 @@ class HistoryPage(Page):
                 values = [display_time(record["time"], full=True), record["job"], title, status]
                 rows.append((record["id"], values, " ".join(values + [record["time"]]).casefold()))
             self.records.append((widget, kind, rows))
+        rows = []
+        for exam in self.service.exam_history():
+            values = [display_time(exam['time'], full=True), exam['title'], str(exam['count']), exam['result']]
+            rows.append((exam['id'], values, ' '.join(values).casefold()))
+        self.records.append((self.exam_table, 'exam', rows))
         self.populate()
 
     def populate(self):
@@ -100,9 +112,11 @@ class HistoryPage(Page):
                     item.setToolTip(value)
                     widget.setItem(row, column, item)
                 detail = button("查看", lambda checked=False, rid=record_id, k=kind:
-                                self.show_detail({"id": rid}, k))
+                                self.go('exam', {'attempt_id': rid}) if k == 'exam' else self.show_detail({"id": rid}, k))
                 detail.setObjectName("textButton")
                 widget.setCellWidget(row, 4, detail)
+            if kind == 'exam':
+                continue
             widget.setVisible(widget.rowCount() > 0)
             empty = self.empty_states[position]
             empty.title.setText("没有匹配的记录" if query else "还没有" + self.tabs.tabText(position))
@@ -148,7 +162,7 @@ class HistoryPage(Page):
             tabs.addTab(content, "课程快照")
             tabs.addTab(lecture, "最近讲义")
             content.show_markdown(record["content"])
-            lecture.show_markdown(record["lecture"] or "这门课程还没有保存过讲义。")
+            lecture.show_lesson(record["lecture"] or "这门课程还没有保存过讲义。")
             if current:
                 points = [p for p in job.get("knowledge_points", []) if record["course_id"] in p["course_ids"]]
                 selector = QComboBox()
@@ -171,9 +185,11 @@ class HistoryPage(Page):
                 actions.addWidget(button("继续学习", resume, True))
         else:
             report, replies = Reader(), Reader()
-            tabs.addTab(report, "面试评价")
+            advice = Reader()
+            tabs.addTab(report, "要点评分")
+            tabs.addTab(advice, "AI 点评")
             tabs.addTab(replies, "逐题回顾")
-            report.show_markdown(record["report"] or "本场尚未生成评价，可在“逐题回顾”中查看已提交的回答。")
+            show_report(tabs, report, advice, record["report"] or "本场尚未生成评价，可在“逐题回顾”中查看已提交的回答。")
             replies.show_interview(record)
             if current and record['status'] == '进行中' and record.get('job_context'):
                 actions.addWidget(button('继续本场面试', lambda: jump('interview', {'resume_id': record['id']}), True))

@@ -6,18 +6,57 @@ CloudTutor 仅持有当前登录的 Remote，不保存密钥。适配器沿用�
 import http.client
 import json
 import logging
+import re
 import threading
 from copy import deepcopy
 from time import monotonic
 
+from ..lecture_format import example_markdown
+
 
 ERRORS = (ValueError, TypeError, KeyError, IndexError, OSError, http.client.HTTPException)
+
+LECTURE_GUIDE = (
+    '为正在做课程学习和求职准备的读者写一篇完整中文讲义，不罗列原文。'
+    '先说前置概念和这节要解决的问题，再讲定义、底层原理及过程；解释为什么、何时适用和哪些情况不适用。'
+    '用 ### 小节组织正文；全文建议 1200～1800 个汉字，不用重复凑字。'
+    '结合素材解释易混概念；只引用与主题有关的正文或有意义的图表标签，忽略页码、版权页脚、孤立箭头和识别错误。'
+    '课件只有标题或术语时，先说明课件明确覆盖到哪里，并用一条有效证据支撑该段。'
+    '把课件没有讲到的相邻概念、一个可逐步验证的自拟示例（有输入和预期结果）、'
+    '一个常见误区或边界情况、实践或岗位应用、两道自检题和答案提示放进 extension。'
+    '依据 teaching_context 的岗位方向和学习目标，沿着课件概念→原理→最小例子→实际岗位问题逐层讲。'
+    '用同一个场景把各层串起来：给约束、比较两种可行方案、解释选择和失败时如何定位或验证，再给对应面试追问。'
+    '延伸紧扣当前主题；明确它是教学补充，不能当作课件原文。'
+    '适合用代码的主题，用 examples 给 1 个最小自拟程序或查询；只有第二个例子能展示重要对照时才给 2 个。'
+    '用相关语言（如 Python 或 SQL），附小样本、运行条件和预期输出；解释关键行和一个边界或可尝试的改动。'
+    '程序应可直接运行；若只是伪代码就将 language 写 pseudocode。保留缩进、每行尽量不超过 88 字符；'
+    'code 和 output 只写内容，不加 Markdown 围栏。不要声称已运行代码。纯概念主题可以返回空 examples。'
+    '返回 {"sections":[{"text":"有据讲解","source_id":"S1","quote":"逐字连续的一句或短语"}],'
+    '"extension":"格式为 Markdown 的延伸讲解，可以用 ### 小节",'
+    '"examples":[{"title":"示例标题","language":"python","setup":"场景、输入与运行条件",'
+    '"code":"保留缩进的代码","output":"预期输出或可观察结果","explanation":"逐步解释和边界"}]}。'
+    '每个有据段必须选择一条短而完整的真实引文（单行即可，不能拼接）；没有可用教学文字时 sections 返回空列表。'
+    '不得虚构文件名、出处或页码。'
+)
 
 
 def _text(value, limit=4000):
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= limit:
         raise ValueError('模型文本字段格式不正确。')
     return value.strip()
+
+
+def _validate_examples(value):
+    if not isinstance(value, list) or len(value) > 2:
+        raise ValueError('代码示例列表格式不正确。')
+    fields = {'title': 100, 'language': 24, 'setup': 600, 'code': 3200, 'output': 1400, 'explanation': 1200}
+    for item in value:
+        if not isinstance(item, dict) or set(item) != fields.keys():
+            raise ValueError('代码示例字段不完整。')
+        for key, limit in fields.items():
+            _text(item[key], limit)
+        if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_+.#-]{0,23}', item['language']):
+            raise ValueError('代码语言标记无效。')
 
 
 def _texts(value, limit=8):
@@ -48,7 +87,7 @@ class CloudTutor:
     def outputs(self):
         return deepcopy(getattr(self._trace, 'outputs', []))
 
-    def request(self, task, instruction, data, timeout, validator=None):
+    def request(self, task, instruction, data, timeout, validator=None, *, before_send=None):
         """JSON/业务结构失败仅修复一次，共享总超时；连接错误直接交给离线回退。"""
         self.clear_trace()
         deadline = monotonic() + timeout
@@ -56,6 +95,8 @@ class CloudTutor:
             remaining = deadline - monotonic()
             if remaining <= 0:
                 raise TimeoutError
+            if before_send:
+                before_send()
             try:
                 result = self._request_once(task, instruction, data, remaining)
                 if validator:
@@ -77,7 +118,7 @@ class CloudTutor:
         try:
             response = self.remote.send({
                 'model': self.remote.model, 'stream': False,
-                'temperature': self.temperature, 'max_tokens': 2400,
+                'temperature': self.temperature, 'max_tokens': 5400 if task == 'lecture' else 2400,
                 'response_format': {'type': 'json_object'},
                 'messages': [
                     {'role': 'system', 'content':
@@ -103,6 +144,14 @@ class CloudTutor:
             logging.getLogger('xuntu').info('model.%s code=%s duration_ms=%.2f',
                                            task, status, 1000 * (monotonic() - started))
 
+    def study_request(self, task, instruction, data, timeout, validator, *, imported, active):
+        """课程助手不携带聊天历史；发送和结构修复前均核对本次授权。"""
+        def allowed():
+            if not active() or (self.is_cloud and imported and not self.allow_imported):
+                raise ValueError('请求已失效或未授权发送导入课件。')
+
+        return self.request(task, instruction, data, timeout, validator, before_send=allowed)
+
     def check(self, timeout):
         """显式连接测试；不会在启动或保存无密钥配置时调用。"""
         result = self.request('connection_check', '返回 {"ok":true}。', {}, timeout)
@@ -113,16 +162,26 @@ class CloudTutor:
     def learning(self, *, point, materials, question, history, timeout, lecture=False):
         """模型仅返回来源编号和原句，真实文件名与页码由本地回填。"""
         from .retrieval import select_chunks
+        from .source_text import clean_source_text
         allowed = [m for m in materials if not (self.is_cloud and m.get('imported') and not self.allow_imported)]
-        sources = {}
-        for material in allowed[:3]:
-            chunks = select_chunks(material, point.get('title', '') + ' ' + question)
+        sources, originals = {}, {}
+        for material in allowed[:(5 if lecture else 3)]:
+            chunks = material.get('chunks') or select_chunks(material, point.get('title', '') + ' ' + question)
             for chunk in chunks[:2]:
-                sources[f'S{len(sources) + 1}'] = {'source': material['source'], 'content': chunk['content'],
-                                                'chunk_id': chunk['id'], 'sha256': chunk['sha256']}
+                usable = clean_source_text(chunk['content']) if lecture else chunk['content']
+                if not usable.strip():
+                    continue
+                key = f'S{len(sources) + 1}'
+                originals[key] = chunk['content']
+                sources[key] = {'source': material['source'], 'content': usable,
+                                'chunk_id': chunk['id'], 'sha256': chunk['sha256']}
         if not sources:
             raise ValueError('没有可用课程依据。')
         def validate(result):
+            if lecture:
+                _validate_examples(result.get('examples', []))
+                if 'extension' in result:
+                    _text(result['extension'], 4200)
             sections = result.get('sections')
             if not isinstance(sections, list) or not 1 <= len(sections) <= 8:
                 raise ValueError('没有有据段落。')
@@ -131,18 +190,20 @@ class CloudTutor:
                     raise ValueError('讲解结构错误。')
                 source = sources.get(section.get('source_id'))
                 quote = _text(section.get('quote'), 600)
-                if source is None or len(quote) < 4 or quote not in source['content']:
+                if (source is None or len(quote) < 4 or quote not in source['content']
+                        or quote not in originals[section['source_id']]):
                     raise ValueError('引文错误。')
                 _text(section.get('text'))
+        lesson_context = {'teaching_context': point.get('teaching_context', {})} if lecture else {}
         result = self.request('lecture' if lecture else 'course_qa',
-            '只依据 sources 解释知识，历史用于理解追问，不作为事实依据。'
-            '用通俗中文解释，可给明确标为“自拟示例”的例子。材料不足时 sections 返回空列表。'
-            '返回 {"sections":[{"text":"讲解内容","source_id":"S1","quote":"该来源中的连续原句"}]}。'
-            '每段必须有依据，最多 8 段；不得编造文件名和页码。'
-            + ('讲义包括核心概念、原理、例子和一道练习。' if lecture else '直接回答当前问题，结合历史理解代词。'),
+            LECTURE_GUIDE if lecture else (
+                '只依据 sources 解释知识，历史用于理解追问，不作为事实依据。'
+                '用通俗中文解释，可给明确标为“自拟示例”的例子。材料不足时 sections 返回空列表。'
+                '返回 {"sections":[{"text":"讲解内容","source_id":"S1","quote":"该来源中的连续原句"}]}。'
+                '每段必须有依据，最多 8 段；不得编造文件名和页码。直接回答当前问题，结合历史理解代词。'),
             {'topic': point.get('title', '跨课程问答'), 'question': question,
              'history': [{'question': t['question'][:1000], 'answer': t['answer'][:1800]}
-                         for t in history[-4:]], 'sources': sources}, timeout, validator=validate)
+                         for t in history[-4:]], 'sources': sources, **lesson_context}, timeout, validator=validate)
         sections = result.get('sections')
         if not isinstance(sections, list) or not 1 <= len(sections) <= 8:
             raise ValueError('模型没有提供有依据的回答。')
@@ -156,6 +217,10 @@ class CloudTutor:
                 raise ValueError('模型引用未通过原文校验。')
             blocks.extend([_text(section.get('text')), '> ' + quote.replace('\n', '\n> '),
                            '来源：' + source['source']])
+        if lecture:
+            if result.get('extension'):
+                blocks.extend(['## 课外拓展 · AI 补充', _text(result['extension'], 4200)])
+            blocks.extend(example_markdown(example) for example in result.get('examples', []))
         return '\n\n'.join(blocks)
 
     def review(self, *, turns, rubric, timeout):
@@ -196,7 +261,8 @@ class CloudLearning:
         result = (self.local.generate if lecture else self.local.answer)(**kwargs)
         if not lecture and not result.get('grounded'):
             return {**result, 'ai_status': 'no_evidence', 'raw_outputs': []}
-        budget = kwargs['timeout'] - (monotonic() - started)
+        total = max(kwargs['timeout'], 60) if lecture and self.tutor.is_cloud else kwargs['timeout']
+        budget = total - (monotonic() - started)
         try:
             if budget <= 0:
                 raise TimeoutError
@@ -205,6 +271,10 @@ class CloudLearning:
                 timeout=budget, lecture=lecture)
             return {**result, 'markdown': markdown, 'grounded': True, 'ai_status': 'ok', 'raw_outputs': self.tutor.outputs()}
         except ERRORS:
+            if (lecture and self.tutor.is_cloud and not self.tutor.allow_imported and kwargs['materials']
+                    and all(m.get('imported') for m in kwargs['materials'])):
+                result = {**result, 'markdown': result['markdown'] +
+                          '\n\n当前课件为导入资料。如需 AI 讲义，可在设置中授权本次会话使用导入课件。'}
             return {**_fallback(result), 'raw_outputs': self.tutor.outputs()}
 
     def generate(self, **kwargs):

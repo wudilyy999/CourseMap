@@ -75,8 +75,8 @@ class DashboardPage(Page):
     def __init__(self, service):
         super().__init__(service, '', '')
         self.body.setSpacing(18)
-        self.welcome = self.body.itemAt(0).widget()
-        self.body.itemAt(1).widget().hide()
+        self.header.hide()
+        self.welcome = label('', 'welcome', False)
         top = QHBoxLayout()
         top.setSpacing(8)
         top.addWidget(self.welcome, 1)
@@ -112,7 +112,7 @@ class DashboardPage(Page):
         self.actions.setSpacing(12)
         hero.addLayout(self.actions)
         hero.addStretch()
-        self.body.addWidget(button('查看知识地图、学习路线与核验记录  →', lambda: self.go('progress')))
+        self.course_review = button('浏览课程', lambda: self.go('learning', {'mode': 'course'}))
         self.body.addWidget(self.banner, 2)
         self.first = self._first_steps()
         self.overview = self._overview()
@@ -133,8 +133,8 @@ class DashboardPage(Page):
 
     def _first_steps(self):
         area, main, side = self._split()
-        main.addWidget(label('用示例岗位试一试', 'sectionTitle', False))
-        main.addWidget(label('参考公开招聘职责整理的练习 JD；包含必需项、加分项与练习交付，可修改后分析。', 'muted'))
+        main.addWidget(label('用示例开始备考', 'sectionTitle', False))
+        main.addWidget(label('选择一个岗位，确认描述后点击「开始分析」。', 'muted'))
         icons = [('dashboard', '#087963', '#e3f3ee'), ('job', '#4576ba', '#eaf1fc'),
                  ('spark', '#c96630', '#fff0df')]
         for i, ((title, detail, desc), icon) in enumerate(zip(EXAMPLES, icons)):
@@ -143,22 +143,17 @@ class DashboardPage(Page):
             item, _ = _entry(icon, title, detail, lambda checked=False, t=title, d=desc:
                              self.go('job', {'example': (t + ' · 自编示例', d)}))
             main.addWidget(item, 1)
-        side.addWidget(label('备考路线', 'sectionTitle', False))
-        for n, (title, detail) in enumerate((('确定目标', '从岗位描述中提取技能要求。'),
-                                            ('按计划练习', '按日程安排练习，用课件查漏补缺。'),
-                                            ('回看与复测', '分析错因，换一道题验证掌握情况。')), 1):
-            step = QHBoxLayout()
-            step.setSpacing(14)
-            number = label(f'0{n}', 'trailStep', False)
-            step.addWidget(number, 0, Qt.AlignmentFlag.AlignTop)
-            words = QVBoxLayout()
-            words.setSpacing(6)
-            words.addWidget(label(title, 'courseHighlight', False))
-            words.addWidget(label(detail, 'muted'))
-            step.addLayout(words, 1)
-            side.addStretch()
-            side.addLayout(step)
-        side.addStretch()
+        side.addWidget(label('自主学习', 'sectionTitle', False))
+        side.addWidget(label('无需设置岗位，随时开始。', 'muted'))
+        for i, (title, hint, icon, key, target) in enumerate((
+                ('知识地图', '按先修关系找起点', ('map', '#087963', '#e3f3ee'), 'progress', {'course_view': True}),
+                ('课程测验', '选择章节，练习几道题', ('edit', '#4576ba', '#eaf1fc'), 'exam', None),
+                ('试卷记录', '继续答题或查看成绩', ('history', '#a65b27', '#fff0df'), 'history', {'tab': 'exam'}))):
+            if i:
+                side.addWidget(divider())
+            item, _ = _entry(icon, title, hint, lambda checked=False, k=key, p=target: self.go(k, p))
+            item.setObjectName('routeEntry')
+            side.addWidget(item, 1)
         return area
 
     def _overview(self):
@@ -166,11 +161,11 @@ class DashboardPage(Page):
         main.setSpacing(8)
         main.addWidget(label('继续备考', 'sectionTitle', False))
         for name, icon, callback in (
-                ('课程学习', ('book', '#087963', '#e3f3ee'), self.continue_learning),
+                ('岗位课程', ('book', '#087963', '#e3f3ee'), self.continue_learning),
                 ('面试练习', ('interview', '#c96630', '#fff0df'), lambda: self.go('interview', {'new': True}))):
             item, detail = _entry(icon, name, '', callback)
             main.addWidget(item, 2)
-            if name == '课程学习':
+            if name == '岗位课程':
                 self.latest = detail
             else:
                 self.interviews = detail
@@ -211,16 +206,21 @@ class DashboardPage(Page):
         return area
 
     def _actions(self, job, caption):
-        first, second = (self.coach, self.job) if job else (self.job, self.coach)
-        self.job.setText('调整岗位' if job else '分析目标岗位')
+        first = self.coach if job else self.course_review
+        self.coach.setVisible(bool(job))
+        self.course_review.setVisible(not job)
+        second = self.job
+        self.job.setText('调整岗位' if job else '分析我的岗位')
         self.coach.setText(caption)
         while self.actions.count():
             self.actions.takeAt(0)
         for item in (first, second):
+            item.setObjectName('heroChoice')
             item.setProperty('primary', item is first)
             item.style().unpolish(item)
             item.style().polish(item)
-            item.setIcon(glyph('compass' if item is self.coach else 'job', '#fff' if item is first else '#087963'))
+            icon = 'book' if item is self.course_review else 'compass' if item is self.coach else 'job'
+            item.setIcon(glyph(icon, '#fff' if item is first else '#087963'))
             item.setIconSize(QSize(18, 18))
             self.actions.addWidget(item)
         self.actions.addStretch()
@@ -239,10 +239,15 @@ class DashboardPage(Page):
         self.first.setVisible(not job)
         self.overview.setVisible(bool(job))
         if not job:
-            self.kicker.setText('开始备考')
-            self._short(self.target, '从目标岗位出发', 320)
-            self.detail.setText('粘贴招聘要求，找到需要优先学习的知识点。')
-            self._actions(False, '体验备考教练')
+            courses = s.list_study_courses()
+            latest = max(courses, key=lambda c: c['updated_at'], default=None)
+            resume = latest and latest['updated_at']
+            self.kicker.setText('上次阅读' if resume else '学习起点')
+            self._short(self.target, latest['title'] if resume else '今天想学什么？', 360)
+            self.detail.setText('从上次读到的章节和页码继续。' if resume else
+                                '直接选课阅读，或根据目标岗位制定学习计划。')
+            self.course_review.setText('继续阅读' if resume else '浏览课程')
+            self._actions(False, '')
             return
         self.kicker.setText('当前目标岗位')
         self._short(self.target, job['title'], 318)
@@ -281,7 +286,7 @@ class DashboardPage(Page):
 
     def reset_session(self):
         for widget in (self.welcome, self.kicker, self.target, self.detail, self.latest, self.interviews,
-                       self.learning_summary, self.coach, *[w for pair in self.recent for w in pair]):
+                       self.learning_summary, self.coach, self.course_review, *[w for pair in self.recent for w in pair]):
             widget.setToolTip('')
             widget.setText('')
         self.progress.set_progress(0, 0)

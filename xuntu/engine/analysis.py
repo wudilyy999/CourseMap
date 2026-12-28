@@ -1,9 +1,11 @@
 """从岗位原文提取目录中的技术要求；没有显式证据时才使用可选分类器。"""
 import re
+from unicodedata import normalize
 from time import monotonic
 
 from ..integration import BusinessError
 from .topics import TOPICS
+from .topic_registry import REGISTRY, database_context
 
 
 LEVELS = {'required': '必需', 'preferred': '加分项', 'mentioned': '仅提及', 'inferred': '模型推测，非明确要求'}
@@ -33,7 +35,8 @@ _SEPARATORS = re.compile(r'[ \t_‐‑–-]+')
 
 def _lexicon():
     aliases = {}
-    for key, (_, words) in TOPICS.items():
+    for key, topic in REGISTRY.items():
+        words = topic.aliases + topic.scoped_aliases
         for word in (*words, *_ENGLISH.get(key, ())):
             name = _SEPARATORS.sub(' ', word.casefold())
             skill = {'support vector machine': 'SVM', 'support vector classifier': 'SVM',
@@ -145,7 +148,9 @@ def _technical(match, clause):
 
 
 def _point(key, level, quote):
-    return {'id': key, 'title': TOPICS[key][0], 'course_ids': [key.partition('.')[0]],
+    topic = REGISTRY[key]
+    return {'id': key, 'title': topic.title, 'course_ids': list(topic.course_ids),
+            'domain': topic.domain, 'has_rubric': topic.has_rubric,
             'requirement_level': level, 'evidence_quote': quote}
 
 
@@ -172,10 +177,13 @@ class JobAnalyzer:
                 break
             for clause, level, sensitive in _clauses(text):
                 check_time()
-                for match in _MATCH.finditer(clause):
-                    if not _technical(match, clause):
+                normalized = normalize('NFKC', clause)
+                for match in _MATCH.finditer(normalized):
+                    if not _technical(match, normalized):
                         continue
                     key, skill = _ALIASES[_SEPARATORS.sub(' ', match[0].casefold())]
+                    if skill in REGISTRY[key].scoped_aliases and not database_context(title + ' ' + clause):
+                        continue
                     if not level:
                         excluded.add(key)
                         continue
@@ -183,7 +191,9 @@ class JobAnalyzer:
                         continue
                     skills[skill] = None
                     if key not in points or priority.index(level) < priority.index(points[key]['requirement_level']):
-                        quote = match[0] if sensitive or len(clause) > 200 else clause
+                        quote = clause
+                        if sensitive or len(clause) > 200:
+                            quote = clause[match.start():match.end()] if len(normalized) == len(clause) else ''
                         points[key] = _point(key, level, quote)
         check_time()
         if not points and not excluded and self.classifier is not None:
@@ -200,5 +210,5 @@ class JobAnalyzer:
         duties = _duties(description)
         check_time()
         return {'summary': summary, 'skills': list(skills), 'knowledge_points': ordered, 'duties': duties,
-                'bias_notice': ('JD 含年龄、性别、院校等非技术筛选条件；不用于知识点识别和学习排序，请人工审阅招聘条件。'
+                'bias_notice': ('JD 含非技术筛选条件；不用于知识点识别和学习排序，请人工审阅招聘条件。'
                                 if _BIAS.search(description) else '')}

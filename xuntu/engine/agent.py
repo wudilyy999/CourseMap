@@ -12,7 +12,7 @@ from .provider import LocalModel
 # 面向桌面用户的预置端点；自定义端点和凭据必须由同一环境显式提供，不读系统通用 key。
 PRESETS = {
     'OpenAI': ('https://api.openai.com/v1', 'gpt-4o-mini'),
-    'DeepSeek': ('https://api.deepseek.com', 'deepseek-chat'),
+    'DeepSeek': ('https://api.deepseek.com', 'deepseek-flash'),
     '阿里云百炼': ('https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus'),
 }
 
@@ -22,6 +22,15 @@ class Remote:
     base: str
     model: str
     key: str = field(repr=False)
+
+    @classmethod
+    def saved_deepseek(cls):
+        """从当前 Windows 用户凭据中启用；配置文件无法重定向已保存的密钥。"""
+        from ..deepseek_credentials import BASE, load_key
+        key = load_key()
+        if not key:
+            raise ValueError('未找到当前 Windows 账号的 CourseMap 凭据。')
+        return cls(BASE, 'deepseek-flash', key)
 
     @classmethod
     def environment(cls):

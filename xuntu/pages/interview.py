@@ -10,7 +10,7 @@ from copy import deepcopy
 from ..icons import glyph
 from ..tasks import AsyncTask
 from ..chat import ChatBubble
-from ._reading import Reader
+from ._reading import Reader, show_report
 from ..widgets import Page, TrailBanner, button, card, feedback, label
 
 
@@ -27,7 +27,7 @@ class InterviewPage(Page):
         self.draft_timer.setInterval(500)
         self.draft_timer.timeout.connect(self.save_draft)
         self.bubbles = []
-        self.target = self.body.itemAt(1).widget()
+        self.target = self.page_hint
         self.stack = QStackedWidget()
         self.body.addWidget(self.stack, 1)
         setup = QWidget()
@@ -165,7 +165,9 @@ class InterviewPage(Page):
         box.addLayout(heading)
         self.report_tabs = QTabWidget()
         self.report, self.transcript = Reader(), Reader()
-        self.report_tabs.addTab(self.report, "面试评价")
+        self.ai_review = Reader()
+        self.report_tabs.addTab(self.report, "要点评分")
+        self.report_tabs.addTab(self.ai_review, "AI 点评")
         self.report_tabs.addTab(self.transcript, "逐题回顾")
         self.report_tabs.setMinimumHeight(240)
         box.addWidget(self.report_tabs, 1)
@@ -194,13 +196,15 @@ class InterviewPage(Page):
         target = payload if isinstance(payload, dict) else {}
         if 'point_id' in target or target.get('new'):
             self.target_point = target.get('point_id')
-        points = job.get("knowledge_points", [])
+        from ..engine.topic_registry import can_interview
+        points = [p for p in job.get('knowledge_points', []) if can_interview(p)
+                  and (not self.target_point or self.target_point == p['id'])]
         title = job.get("title", "先确定目标岗位")
         self.focus_title.setToolTip(title)
         self.fit_title()
         self.target.setText(f"目标岗位 · {title}" if job else "")
         self.focus_detail.setText(f"围绕 {len(points)} 个知识点出题，答完查看评价。" if points else
-                                  "补充岗位技能要求，再开始练习。" if job else "分析招聘信息，生成针对岗位的练习题。")
+                                  "暂无配套面试题和评分量表，可先阅读课件。" if job else "分析招聘信息，生成针对岗位的练习题。")
         self.change_job.setText("调整目标岗位" if job else "去分析岗位")
         self.config.setVisible(bool(points))
         self.setup_feedback.clear()
@@ -396,11 +400,10 @@ class InterviewPage(Page):
         self.session = result
         self.last_result = result
         self.report_summary.setText(f"练习已保存 · {len(result['answers'])} 题 · {result['status']}")
-        for reader in (self.report, self.transcript):
+        for reader in (self.report, self.transcript, self.ai_review):
             reader.set_size(self.service.user["font_size"])
-        self.report.show_markdown(result["report"])
+        show_report(self.report_tabs, self.report, self.ai_review, result["report"])
         self.transcript.show_interview(result)
-        self.report_tabs.setCurrentIndex(0)
         self.weak_selector.clear()
         for point in result.get("weak_points", []):
             self.weak_selector.addItem(point["title"], point["id"])
@@ -444,6 +447,7 @@ class InterviewPage(Page):
         self.setup_feedback.clear()
         self.feedback.clear()
         self.report.clear()
+        self.ai_review.clear()
         self.transcript.clear()
         self.report_summary.clear()
         self.clear_chat()

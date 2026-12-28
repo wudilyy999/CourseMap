@@ -1,12 +1,15 @@
+import re
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLineEdit,
-    QMessageBox, QPlainTextEdit, QProgressBar, QSplitter, QVBoxLayout, QWidget,
+    QMessageBox, QPlainTextEdit, QProgressBar, QSplitter, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from ..icons import glyph
 from ..tasks import AsyncTask
 from ..engine.analysis import LEVELS
+from ..engine.topic_registry import can_interview
 from ..engine.planning import profile
 from ..coach import ROLES
 from ..example_jds import EXAMPLE_JOBS
@@ -95,11 +98,19 @@ class JobPage(Page):
         self.result = Reader()
         self.quotes = []
         self.result.anchorClicked.connect(self.locate)
-        box.addWidget(self.result, 1)
+        self.insight = Reader()
+        self.views = QTabWidget()
+        self.views.addTab(self.result, '知识点与课件')
+        self.views.addTab(self.insight, 'AI 岗位解读')
+        box.addWidget(self.views, 1)
         self.status = label("", "feedback")
         box.addWidget(self.status)
         row = QHBoxLayout()
         row.setSpacing(6)
+        self.direct_search = button('直接查课件', lambda: self.go('learning', {'mode': 'course', 'return_to': 'job', 'return_payload': {'preserve_draft': True}}))
+        row.addWidget(self.direct_search)
+        self.sources = []
+        self.has_rubric = False
         self.to_learning = button("前往学习", lambda: self.open_target("learning"))
         self.to_interview = button("面试练习", lambda: self.open_target("interview"))
         for action in (self.to_learning, self.to_interview):
@@ -130,16 +141,19 @@ class JobPage(Page):
             return
         job = self.service.job
         saved = (job["title"], job["description"]) if job else None
-        if self.owner != self.service.current_user or self.snapshot != saved:
+        if self.owner != self.service.current_user or (self.snapshot != saved and not (payload or {}).get('preserve_draft')):
             self.owner = self.service.current_user
             self.snapshot = None
             self.title.setText(job["title"] if job else "")
             self.description.setPlainText(job["description"] if job else "")
             self.result.clear()
+            self.insight.clear()
             self.quotes.clear()
             self.has_points = False
             if job:
                 self.render_result(job)
+        elif job and self.snapshot == (self.title.text().strip(), self.description.toPlainText().strip()):
+            self.render_result(job)
         example = payload.get("example") if isinstance(payload, dict) else None
         if (isinstance(example, (tuple, list)) and len(example) == 2
                 and all(isinstance(value, str) for value in example)):
@@ -175,7 +189,8 @@ class JobPage(Page):
     def check_dirty(self):
         current = (self.title.text().strip(), self.description.toPlainText().strip())
         valid = self.snapshot == current and not self.task.busy
-        self.result.setVisible(valid)
+        self.direct_search.setVisible(not valid and not self.task.busy)
+        self.views.setVisible(valid)
         self.placeholder.setVisible(not valid)
         if not valid and not self.task.busy:
             self.empty_title.setText("岗位信息已修改" if self.snapshot else "等待分析")
@@ -184,7 +199,7 @@ class JobPage(Page):
         self.status.clear()
         for action, enabled in (
             (self.review_button, valid and self.has_points and self.service.mode != "mock"),
-            (self.to_learning, valid), (self.to_coach, valid), (self.to_interview, valid and self.has_points),
+            (self.to_learning, valid), (self.to_coach, valid), (self.to_interview, valid and self.has_rubric),
         ):
             action.setVisible(enabled)
             action.setEnabled(enabled)
@@ -284,12 +299,17 @@ class JobPage(Page):
     def open_target(self, page):
         job = self.service.job
         if job:
-            payload = {'job_id': job['id']}
+            payload = {'job_id': job['id'], 'mode': 'job'}
             if page == 'coach':
                 payload['plan'] = True
             self.go(page, payload)
 
     def locate(self, url):
+        if url.scheme() == 'study' and url.path().isdigit():
+            index = int(url.path())
+            if index < len(self.sources):
+                self.go('learning', {'mode': 'course', 'return_to': 'job', **self.sources[index]})
+            return
         if url.scheme() != 'quote' or not url.path().isdigit():
             return
         i = int(url.path())
@@ -306,9 +326,11 @@ class JobPage(Page):
 
     def render_result(self, job):
         self.snapshot = (job["title"], job["description"])
-        courses = {c["id"]: c["title"] for c in self.service.list_courses()}
+        courses = {c['id']: c['title'] for c in self.service.list_study_courses()}
         points = job.get("knowledge_points", [])
         self.has_points = bool(points)
+        self.has_rubric = any(map(can_interview, points))
+        self.sources.clear()
         levels = {"required": "必需", "preferred": "加分项", "mentioned": "仅提及",
                   "inferred": "推测相关，岗位未明确要求"}
         parts = []
@@ -316,6 +338,8 @@ class JobPage(Page):
         jd = profile(job['title'] + '\n' + job['description'])
         parts.append(f'<h2 style="margin-top:0">{text_html(job["title"])}</h2>')
         parts.append(f'<p class="source">{ROLES[jd["role"]]}　·　{len(points)} 个知识点　·　{len(job["course_ids"])} 门课程</p>')
+        if job.get('ai_status') == 'fallback':
+            parts.append('<p style="color:#985315">本次 AI 解读未完成，以下为本地分析。</p>')
         for key, caption in [('required', '必需'), ('preferred', '加分'), ('excluded', '明确排除'),
                              ('uncovered', '目录外'), ('inferred', '建议先诊断')]:
             if jd[key]:
@@ -327,7 +351,7 @@ class JobPage(Page):
         duties = dict.fromkeys(d.strip() for d in job.get("duties", []) if isinstance(d, str) and d.strip())
         evidence = {}
         if points:
-            parts.append('<h3>知识点与课程</h3><p class="source">按关键词匹配，不代表岗位的硬性要求。</p>')
+            parts.append('<h3>知识点与课程</h3><p class="source">岗位要求与教学依据分别标注；仅提及不计入覆盖。</p>')
         else:
             parts.append("<p>未识别到知识点，请补充具体的技能要求。</p>")
         if job.get("summary") and not any(p.get("requirement_level") for p in points):
@@ -348,26 +372,45 @@ class JobPage(Page):
             elif quote:
                 parts.append(f"<p>岗位原文：{text_html(quote)}</p>")
                 evidence[quote] = f"同第 {i} 个知识点"
-            matched = '、'.join(courses[cid] for cid in point["course_ids"] if cid in courses)
-            parts.append(f"<p class='source'>课程：{text_html(matched) or '真实课件暂未覆盖'}</p>")
-            for source in point.get('course_evidence', [])[:2]:
-                parts.append(f"<p class='source'>关联依据：{text_html(source['file_name'])} · 第 {source['page_number']} 页</p>")
+            sources = point.get('course_evidence', [])
+            if not sources:
+                self.sources.append({'query': point['title']})
+                parts.append(f'<p>暂无资料 · 建议补充资料　<a href="study:{len(self.sources)-1}">查全部课程</a></p>')
+            for source in sources[:2]:
+                grade = source['grade']
+                action = '定位原页' if grade == '直接讲解' else '查看上下文'
+                self.sources.append(source)
+                name = text_html(source['file_name'] or '课程正文')
+                page = f" · 第 {source['page_number']} 页" if source.get('page_number') else ''
+                course = text_html(courses.get(source['course_id'], '课程'))
+                parts.append(f'<p><b>{grade}</b> · {text_html(source["reason"])}　'
+                             f'<a href="study:{len(self.sources)-1}">{action}</a></p>'
+                             f'<p class="source">{course} · {name}{page}</p>')
         if duties:
             parts.append("<h2>岗位职责</h2>")
             for i, duty in enumerate(duties, 1):
                 parts.append(f"<p>{i}. {text_html(duty)}</p>")
         if job.get('bias_notice'):
             parts.append(f"<p class='source'>{text_html(job['bias_notice'])}</p>")
-        if job.get('ai_explanation'):
-            parts.append('<h2>AI 岗位解读</h2>')
-            parts.append(f"<p>{text_html(job['ai_explanation'])}</p>")
-            parts.append(f"<p class='source'>模型：{text_html(job.get('ai_model', ''))}</p>")
-        elif job.get('ai_status') == 'fallback':
-            parts.append('<p class="source">云端解读未完成，已保留本地岗位分析。</p>')
+        insight = job.get('ai_explanation')
+        self.insight.clear()
+        self.views.setTabVisible(1, bool(insight))
+        if insight:
+            if '\n' not in insight:
+                insight = re.sub(r'。(?=.)', '。\n\n', insight)
+            sections = ['## 岗位解读', insight]
+            if duties:
+                sections.extend(['### 岗位职责', '\n'.join('- ' + duty for duty in duties)])
+            sections.append("模型：" + job.get('ai_model', ''))
+            self.insight.show_markdown('\n\n'.join(sections))
+        self.views.setCurrentIndex(1 if insight else 0)
         self.result.setHtml("".join(parts))
 
     def reset_session(self):
+        self.insight.clear()
         self.quotes.clear()
+        self.sources.clear()
+        self.has_rubric = False
         self.task.invalidate()
         self.pending = None
         self.status.clear()
