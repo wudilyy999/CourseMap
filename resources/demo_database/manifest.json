@@ -1,39 +1,63 @@
 {
   "format": "coursemap-sqlite-gzip-parts-v1",
-  "database_bytes": 201134080,
-  "database_sha256": "6eb94d2e1525d11efff44dc3b7d5c2ad91a44b85a89173e5379a5d9ee51a8bdd",
-  "compressed_bytes": 154799283,
+  "database_bytes": 201207808,
+  "database_sha256": "9e1ab4bb5189097ca6c9f3a0d001e1c1ee23f9cef79472b86b7b4d301a214402",
+  "compressed_bytes": 154813284,
   "counts": {
     "users": 1,
     "courses": 10,
     "jobs": 3,
-    "learning_records": 20,
+    "learning_records": 21,
     "interviews": 4,
     "document_sources": 83,
-    "review_records": 18,
-    "coach_learning_catalog": 12
+    "review_records": 24,
+    "coach_learning_catalog": 12,
+    "qa_messages": 6,
+    "study_dialogues": 4,
+    "study_notes": 2,
+    "review_steps": 4,
+    "exam_papers": 2,
+    "exam_attempts": 2,
+    "exam_reviews": 1,
+    "learning_events": 27,
+    "study_positions": 3
   },
   "parts": [
     {
       "file": "database.sqlite3.gz.part001",
       "bytes": 41943040,
-      "sha256": "ac4883649dd32358792b759336acaaf0e8caa0e0510fe18d1d46d9aac552437e"
+      "sha256": "f441e316312a008f542b180061ec750619e2bd4fa8001cdc192876ac3789a98e"
     },
     {
       "file": "database.sqlite3.gz.part002",
       "bytes": 41943040,
-      "sha256": "0207421f2b9caf15fc8b5c0ab0c790df0cea167b920db63eb6ba0c9d45c1ca3d"
+      "sha256": "dd78a9fb8c1aa51cc9151faacd94405b3f379ca1ce2d8bd06e33e468e375b2cc"
     },
     {
       "file": "database.sqlite3.gz.part003",
       "bytes": 41943040,
-      "sha256": "c2f2d2fa38cd671138fadaeb16844b22718203e20d09920809a06b0ae89523eb"
+      "sha256": "13e8eb02172f45d8e8d30ccaf482d0e50a5a53a4453c3031bca8713e6f91a767"
     },
     {
       "file": "database.sqlite3.gz.part004",
-      "bytes": 28970163,
-      "sha256": "34a4e4b116cc8eed87ad26069f7a90da9b2d8106bf813c679e6856fe6a572ea2"
+      "bytes": 28984164,
+      "sha256": "ca113f8ac6c193c4c7d5c369d0e651a2a6a18448ec10b5db61871d60614c4ef9"
     }
   ],
-  "demo_username": "test"
+  "demo_username": "test",
+  "snapshot_utc": "2026-12-30T14:26:31+00:00",
+  "reading_tasks": {
+    "explain": 2,
+    "question": 1,
+    "translate": 1
+  },
+  "review_step_actions": {
+    "人工修正": 2,
+    "复核": 1,
+    "独立核验": 1
+  },
+  "review_states": {
+    "已复核": 1,
+    "待核验": 23
+  }
 }

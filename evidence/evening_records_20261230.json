@@ -1,0 +1,51 @@
+{
+  "snapshot_utc": "2026-12-30T14:26:31+00:00",
+  "counts": {
+    "users": 1,
+    "courses": 10,
+    "jobs": 3,
+    "learning_records": 21,
+    "interviews": 4,
+    "document_sources": 83,
+    "review_records": 24,
+    "coach_learning_catalog": 12,
+    "qa_messages": 6,
+    "study_dialogues": 4,
+    "study_notes": 2,
+    "review_steps": 4,
+    "exam_papers": 2,
+    "exam_attempts": 2,
+    "exam_reviews": 1,
+    "learning_events": 27,
+    "study_positions": 3
+  },
+  "reading_tasks": {
+    "explain": 2,
+    "question": 1,
+    "translate": 1
+  },
+  "review_step_actions": {
+    "人工修正": 2,
+    "复核": 1,
+    "独立核验": 1
+  },
+  "review_states": {
+    "已复核": 1,
+    "待核验": 23
+  },
+  "crawler_samples": {
+    "xiaohongshu": 1,
+    "zhaopin": 5
+  },
+  "checks": {
+    "sqlite_integrity": "ok",
+    "foreign_keys": "ok",
+    "restore_roundtrip_counts": "passed",
+    "restore_sha256": "passed",
+    "existing_destination_refused": "passed"
+  },
+  "source_database": "read-only SQLite backup; original records unchanged",
+  "credential_scope": "No config.json, environment variables or OS credential store accessed",
+  "snapshot_database_bytes": 201207808,
+  "compressed_bytes": 154813284
+}

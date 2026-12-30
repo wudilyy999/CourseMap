@@ -1,0 +1,35 @@
+﻿id,title,platform,url,company,salary,location,experience,education,text,keyword,role,date_text,collected_at,review_status,content_sha256
+xhs-652dc0f9205f2481,字节后端开发一面（已挂）,小红书,https://www.xiaohongshu.com/explore/69eaf89a0000000020007004,,,,,,"字节一面
+1. 实习项目
+问实习项目流程。我讲了其中两个
+2. 实习项目中Agent 如何保证稳定调用 LLM
+只说出：重试，降级 两个策略。实际还可以讲：小模型替代，热问题缓存
+3，4 上下文处理，上下文窗口，成本问题
+按实习项目实际讲
+5. 八股
+（1）. MCP 和 Skills 的区别
+skills更省token, mcp更安全规范
+（2）. 什么场景使用 MCP，什么场景使用 Skills
+需要调用外部工具用 mcp, 教模型掌握做某事的能力用 skills
+（3）MySQL 索引失效的场景
+只答出违背最左匹配原则。实际还有：对索引列做计算操作，like以 % 开头，范围查询等
+（4）Redis 和 MySQL 数据一致性
+两种方案：
+先更新数据库再删缓存
+延迟双删
+（5）企业不用延迟双删了是为什么，有什么弊端？
+不知道
+6. 算法题
+（1）三个线程输出 ABCABC
+我说可否让我查一下 Python 怎么写多线程
+面试官换题
+（2）合并两个有序数组
+通过
+二、反问
+1. 现在常见的保证模型请求稳定性的策略（前面他问我的）
+2. base 地
+我跟 HR 说了希望 base 上海 / 深圳
+面试官却说 base 在北京，应该是 kpi 面不在意吧
+	
+---
+更新：已挂",Python 后端 实习 面经,backend,编辑于 04-24,2026-12-30T12:12:01+00:00,pending,55f33805d369e20cbdf7c2990d0d7c49d5b98682947cc573514895c9dc31004a

@@ -1,0 +1,18 @@
+{
+  "platform": "智联招聘",
+  "keyword": "Python 后端 实习",
+  "status": "completed",
+  "count": 5,
+  "limit": 5,
+  "wait_seconds": 4,
+  "excerpt_count": 0,
+  "scrolls": 2,
+  "events": [
+    {
+      "event": "search",
+      "candidate_count": 5
+    }
+  ],
+  "collected_at": "2026-12-30T12:35:22+00:00",
+  "review": "待人工核对来源与授权；note和date保留为空，不自动生成摘要或推断发布时间。"
+}

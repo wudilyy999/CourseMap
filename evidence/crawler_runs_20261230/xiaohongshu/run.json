@@ -1,0 +1,37 @@
+{
+  "platform": "小红书",
+  "keyword": "Python 后端 实习 面经",
+  "status": "completed",
+  "count": 1,
+  "limit": 5,
+  "wait_seconds": 4,
+  "scrolls": 2,
+  "events": [
+    {
+      "event": "search",
+      "candidate_count": 20
+    },
+    {
+      "event": "skipped",
+      "url": "https://www.xiaohongshu.com/explore/6967b90a000000000e00f703",
+      "reason": "未进入目标详情页"
+    },
+    {
+      "event": "skipped",
+      "url": "https://www.xiaohongshu.com/explore/6a80572c00000000280319e1",
+      "reason": "未进入目标详情页"
+    },
+    {
+      "event": "skipped",
+      "url": "https://www.xiaohongshu.com/explore/67bedaf600000000090167bc",
+      "reason": "未进入目标详情页"
+    },
+    {
+      "event": "skipped",
+      "url": "https://www.xiaohongshu.com/explore/690dde4200000000050109df",
+      "reason": "未进入目标详情页"
+    }
+  ],
+  "collected_at": "2026-12-30T12:12:18+00:00",
+  "review": "待人工核对来源与授权；note和date保留为空，不自动生成摘要或推断发布时间。"
+}
