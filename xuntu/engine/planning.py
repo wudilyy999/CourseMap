@@ -49,8 +49,8 @@ _EXTRA = {
 # 这些技术即使与课程相邻也不自动映射。例如 PyTorch 不能拿 SVM 来补位。
 _OUTSIDE = set(('Excel VBA PowerPoint SPSS SAS R MATLAB Stata NumPy Photoshop Figma AutoCAD 剪映 视频剪辑 直播 '
                 'Java JavaScript TypeScript HTML CSS Vue React Node.js C C++ C# Go Rust Kotlin Swift PHP Scala '
-                'Spring SpringBoot Linux Shell Git Docker Kubernetes Redis Kafka MongoDB Elasticsearch Nginx '
-                'Spark PySpark Hadoop Hive Flink HBase ClickHouse ETL 数据仓库 大数据 分布式 微服务 消息队列 '
+                'Spring SpringBoot Shell Git Kafka MongoDB Elasticsearch Nginx '
+                'Spark PySpark Hive Flink HBase ClickHouse ETL 数据仓库 大数据 分布式 微服务 消息队列 '
                 'PyTorch TensorFlow Keras XGBoost LightGBM 深度学习 大模型 LLM NLP 计算机视觉 强化学习 '
                 'A/B测试 统计学 AUC ROC 随机森林 集成学习 缓存').split())
 _EXTRA.update({'Kubernetes': ('K8s',), 'Go': ('Golang',), 'SpringBoot': ('Spring Boot',),

@@ -5,6 +5,7 @@ from .engine.exam import validate_item, validate_settings
 from .exam_service import status
 
 FEATURES = (
+    (('table', 'job_positions'),),
     (('table', 'study_notes'), ('index', 'idx_study_bookmark'),
      ('table', 'study_dialogues'), ('index', 'idx_study_dialogue')),
     (('table', 'exam_papers'), ('table', 'exam_attempts'),

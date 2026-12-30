@@ -1,5 +1,61 @@
 [
   {
+    "id": "ml.activation",
+    "title": "激活函数",
+    "domain": "ml",
+    "aliases": ["激活函数", "activation function", "activation functions", "ReLU", "Sigmoid"],
+    "course_ids": ["ml"],
+    "has_rubric": false
+  },
+  {
+    "id": "os.linux",
+    "title": "Linux",
+    "domain": "os",
+    "aliases": ["Linux"],
+    "course_ids": ["os", "cloud"],
+    "has_rubric": false
+  },
+  {
+    "id": "cloud.docker",
+    "title": "Docker",
+    "domain": "cloud",
+    "aliases": ["Docker"],
+    "course_ids": ["cloud", "os"],
+    "has_rubric": false
+  },
+  {
+    "id": "cloud.kubernetes",
+    "title": "Kubernetes",
+    "domain": "cloud",
+    "aliases": ["Kubernetes", "K8s"],
+    "course_ids": ["cloud"],
+    "has_rubric": false
+  },
+  {
+    "id": "cloud.redis",
+    "title": "Redis",
+    "domain": "cloud",
+    "aliases": ["Redis"],
+    "course_ids": ["cloud", "database"],
+    "has_rubric": false
+  },
+  {
+    "id": "ml.loss",
+    "title": "损失函数",
+    "domain": "ml",
+    "aliases": ["损失函数", "loss function", "loss functions"],
+    "course_ids": ["ml"],
+    "has_rubric": false
+  },
+  {
+    "id": "sql.window",
+    "title": "窗口函数",
+    "domain": "sql",
+    "aliases": ["窗口函数", "开窗函数", "排名函数", "排序函数", "window function", "window functions", "ranking function", "ranking functions"],
+    "course_ids": ["database", "sql"],
+    "has_rubric": false
+  },
+  {
     "id": "db.functional_dependency",
     "title": "函数依赖",
     "domain": "database",

@@ -88,15 +88,14 @@ def check(destination):
         wait()
         assert 'ml.pdf' in learning.materials_browser.toPlainText()
         shot('03_sources')
-        def view_source():
-            dialog = app.activeModalWidget()
-            if isinstance(dialog, QDialog):
-                dialog.grab().save(str(destination / '03b_original.png'))
-                dialog.accept()
-        QTimer.singleShot(180, view_source)
-        assert 'coursemap:page-1' in learning.originals
+        ref = learning.originals['coursemap:page-1']
         learning.materials_browser.anchorClicked.emit(QUrl('coursemap:page-1'))
-        assert (destination / '03b_original.png').is_file()
+        wait()
+        assert learning.tabs.currentIndex() == 0 and learning.content.document is not None
+        assert learning.chapter['source_key'] == ref['source_key']
+        assert learning.content.page.value() == ref['page_number']
+        shot('03b_original')
+        learning.tabs.setCurrentIndex(1)
         print('03b_original OK / embedded PDF')
         learning.generate.click()
         wait()
@@ -117,6 +116,8 @@ def check(destination):
         pick.setCurrentIndex(pick.findData('ml.svm'))
         wait()
         assert pick.currentData() == 'ml.svm' and '支持向量' in learning.qa_browser.toPlainText()
+        learning.tabs.setCurrentIndex(1)
+        wait()  # 讲义页激活后才异步补齐原页预览。
         assert learning.lecture.toPlainText() == lecture
         learning.complete.click()
         wait()
@@ -141,7 +142,7 @@ def check(destination):
         assert window.current_page == 'learning' and pick.currentData() == target
         learning.retrieve.click()
         shot('08_review')
-        learning.back_button.click()
+        window.back.click()
         wait()
         assert window.current_page == 'interview' and interview.stack.currentIndex()==2
         window.nav['history'].click()

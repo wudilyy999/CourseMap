@@ -1,4 +1,4 @@
-"""Windows 个人凭据。凭据只用于固定的 DeepSeek HTTPS 端点。"""
+"""Windows 凭据管理器及 macOS 钥匙串。凭据只用于固定的 DeepSeek HTTPS 端点。"""
 import ctypes as ct
 from ctypes import wintypes as wt
 import sys
@@ -15,6 +15,9 @@ class Credential(ct.Structure):
 
 
 def load_key():
+    if sys.platform == 'darwin':
+        from .macos_keychain import load
+        return load(TARGET)
     if sys.platform != 'win32':
         return ''
     lib = ct.WinDLL('advapi32', use_last_error=True)
@@ -28,6 +31,11 @@ def load_key():
 
 
 def save_key(key):
+    if sys.platform == 'darwin':
+        from .macos_keychain import save
+        return save(TARGET, key)
+    if sys.platform != 'win32':
+        raise OSError('当前平台不支持保存凭据。')
     buf = ct.create_unicode_buffer(key)
     record = Credential(Type=1, TargetName=TARGET, UserName='CourseMap',
                         CredentialBlobSize=len(key.encode('utf-16-le')), CredentialBlob=ct.addressof(buf),
@@ -38,6 +46,11 @@ def save_key(key):
 
 
 def forget_key():
+    if sys.platform == 'darwin':
+        from .macos_keychain import forget
+        return forget(TARGET)
+    if sys.platform != 'win32':
+        raise OSError('当前平台不支持删除凭据。')
     lib = ct.WinDLL('advapi32', use_last_error=True)
     if not lib.CredDeleteW(TARGET, 1, 0) and ct.get_last_error() != 1168:
         raise ct.WinError(ct.get_last_error())

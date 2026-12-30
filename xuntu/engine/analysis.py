@@ -16,6 +16,7 @@ _ENGLISH = {
     'python.exceptions': ('exception', 'error handling'),
     'python.functions': ('function',),
     'sql.ownership': ('Postgres', 'parameterized query'),
+    'sql.join': ('聚合函数', 'aggregate function'),
     'sql.index': ('index', 'indices', 'query optimisation'),
     'sql.transaction': ('isolation level', 'concurrency control'),
     'sql.normalization': ('database design', 'database normalisation', 'normal form'),
@@ -31,6 +32,9 @@ _PLURALS = set('dict list tuple structure exception iterator generator function 
                'level form api timeout svm svc machine classifier regression validation dataframe frame value '
                'dashboard visualization visualisation'.split())
 _SEPARATORS = re.compile(r'[ \t_‐‑–-]+')
+
+
+_JOB_IDS = {'db.left_join': 'sql.join', 'db.3nf': 'sql.normalization'}
 
 
 def _lexicon():
@@ -49,6 +53,10 @@ def _lexicon():
                 aliases[name[:-1] + 'ies'] = key, skill
             elif name == 'index':
                 aliases['indexes'] = key, skill
+    # 招聘分析沿用有评分量表的知识点。独立课件搜索仍保留更具体的中英别名。
+    for topic_id, rubric in _JOB_IDS.items():
+        for word in REGISTRY[topic_id].aliases:
+            aliases[_SEPARATORS.sub(' ', word.casefold())] = rubric, word
     # 最长短语优先：“核函数”不能再命中 Python 的“函数”。英文边界允许紧邻汉字。
     patterns = []
     for name in sorted(aliases, key=len, reverse=True):
@@ -138,6 +146,10 @@ def _clauses(text):
 def _technical(match, clause):
     """排除招聘套话中的普通动词，如 join our team、try、select candidates。"""
     word = match[0].lower()
+    if word == '函数':
+        # 不把数学、数据库或其他语言的复合词拆成 Python 技能。
+        before = clause[:match.start()].rstrip()
+        return re.search(r'(?:^|python|掌握|了解|熟悉|精通|编写|定义|调用|自定义|匿名|高阶|递归|[、和与及])$', before, re.I)
     if word in {'join', 'select', 'index', 'transaction', 'transactions', '事务'}:
         return match[0].isupper() or re.search(r'sql|database|数据库|查询|隔离|回滚|acid|inner|outer|left|right|group by', clause, re.I)
     if word in {'try', 'except', 'list', 'function', 'generator', '集合', '列表'}:
@@ -152,6 +164,51 @@ def _point(key, level, quote):
     return {'id': key, 'title': topic.title, 'course_ids': list(topic.course_ids),
             'domain': topic.domain, 'has_rubric': topic.has_rubric,
             'requirement_level': level, 'evidence_quote': quote}
+
+
+def format_points(points):
+    return '\n'.join(f"{LEVELS[p['requirement_level']]}：{p['title']}"
+                     + (f"（原文：{p['evidence_quote']}）" if p['evidence_quote'] else '') for p in points)
+
+
+def suggested_points(matches, description, existing):
+    """仅接受目录内的新建议。证据必须来自非否定、无敏感条件的同一分句。"""
+    if not isinstance(matches, list) or len(matches) > 6:
+        raise ValueError('知识点建议格式错误。')
+    seen = {p['id'] for p in existing}
+    clauses = []
+    for part, level, sensitive in _clauses(description):
+        if not level or _NEGATIVE.search(part):
+            for match in _MATCH.finditer(normalize('NFKC', part)):
+                seen.add(_ALIASES[_SEPARATORS.sub(' ', match[0].casefold())][0])
+        elif not sensitive:
+            clauses.append(part)
+    suggestions = []
+    used_quotes = set()
+    for item in matches:
+        if not isinstance(item, dict) or set(item) != {'id', 'quote'}:
+            raise ValueError('知识点建议缺少依据。')
+        key, quote = item['id'], item['quote']
+        if not isinstance(key, str) or key not in REGISTRY or not isinstance(quote, str):
+            raise ValueError('知识点不在目录中。')
+        key = _JOB_IDS.get(key, key)
+        quote = quote.strip()
+        if not 2 <= len(quote) <= 200 or not any(quote in part for part in clauses):
+            raise ValueError('知识点建议未引用有效岗位原文。')
+        if key in seen or quote in used_quotes:
+            continue
+        used_quotes.add(quote)
+        # 已识别的技术词本身不能为另一个领域提供依据，补充项须有实际任务描述。
+        residual = _MATCH.sub('', normalize('NFKC', quote))
+        residual = re.sub(r'熟悉|了解|掌握|精通|必须|要求|优先|具备|经验|[\W_]+', '', residual)
+        if len(residual) < 4:
+            continue
+        if key == 'data.cleaning' and not re.search(
+                r'清洗|缺失|空值|重复|去重|脏数据|填补|异常值|格式统一|预处理|clean|duplicate|missing|null', quote, re.I):
+            continue
+        seen.add(key)
+        suggestions.append({**_point(key, 'inferred', quote), 'ai_suggested': True})
+    return suggestions
 
 
 class JobAnalyzer:
@@ -205,8 +262,7 @@ class JobAnalyzer:
             raise BusinessError('NO_KNOWLEDGE_POINTS', '未匹配到课程知识点，请补充具体的技术职责或技能要求。')
 
         ordered = sorted(points.values(), key=lambda p: priority.index(p['requirement_level']))
-        summary = '\n'.join(f"{LEVELS[p['requirement_level']]}：{p['title']}"
-                            + (f"（原文：{p['evidence_quote']}）" if p['evidence_quote'] else '') for p in ordered)
+        summary = format_points(ordered)
         duties = _duties(description)
         check_time()
         return {'summary': summary, 'skills': list(skills), 'knowledge_points': ordered, 'duties': duties,

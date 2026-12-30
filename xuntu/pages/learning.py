@@ -408,7 +408,8 @@ class LearningPage(ChapterReader, Page):
             self.scope.addItem('当前课程', 'course')
             self.scope.addItem('查本章', 'chapter')
             self.scope.addItem('全部课程', 'all')
-            self.scope.setCurrentIndex(self.scope.findData('course' if study and not target.get('query') else 'all'))
+            default_scope = 'course' if study else 'point'
+            self.scope.setCurrentIndex(self.scope.findData('all' if target.get('query') else default_scope))
         previous = self.selected if same else None
         selected = target.get('course_id', None if lesson_id else previous)
         origin = target.get('source_kind') or (self.chapter['source_kind'] if self.chapter and same and selected == previous else None)
@@ -466,8 +467,15 @@ class LearningPage(ChapterReader, Page):
         if point_id and point_id not in self.points:
             feedback(self.review_banner, "岗位知识点已更新，请重新选择。", "error")
             return
+        # 从岗位进入时先展示一处可核对的教学依据，保留显式复习、定位与返回目标。
+        if (not study and not point_id and not selected and not lesson_id and 'filters' not in target
+                and not target.get('query') and self.service.mode != 'mock'):
+            point_id = next((p['id'] for p in self.points.values() if p.get('course_ids')), None)
         if point_id and not target.get("course_id") and (target or not selected):
             selected = self.match_course(point_id)
+            origin = None
+        if point_id and not target.get('source_key'):
+            origin = self.evidence_origin(point_id, selected)
         if selected:
             item = self.find_course(selected, origin)
             if item and item.isHidden():
@@ -615,12 +623,19 @@ class LearningPage(ChapterReader, Page):
             return self.selected
         return next((cid for cid in candidates if self.find_course(cid)), None)
 
+    def evidence_origin(self, point_id, course_id):
+        return next((e.get('source_kind') for e in self.points[point_id].get('course_evidence', [])
+                     if e['course_id'] == course_id and e['grade'] == '直接讲解'), None)
+
     def point_changed(self):
         point_id = self.point_selector.currentData()
         if point_id not in self.points:
             return
         self.search.clear()
-        item = self.find_course(self.match_course(point_id))
+        course = self.match_course(point_id)
+        item = self.find_course(course, self.evidence_origin(point_id, course))
+        if item and item.isHidden():
+            self.source_filter.setCurrentIndex(0)
         if item is None:
             with QSignalBlocker(self.courses):
                 self.courses.setCurrentRow(-1)
@@ -632,15 +647,16 @@ class LearningPage(ChapterReader, Page):
 
     def filter_courses(self):
         query = self.search.text().strip().casefold()
-        visible = 0
+        visible = set()
         for index in range(self.courses.count()):
             item = self.courses.item(index)
             origin = self.source_filter.currentData()
             item.setHidden(query not in item.text().casefold() or
                            (origin != 'all' and item.data(Qt.ItemDataRole.UserRole)['source_kind'] != origin))
-            visible += not item.isHidden()
-        self.course_empty.setVisible(visible == 0)
-        self.course_count.setText(f"{visible} 门")
+            if not item.isHidden():
+                visible.add(item.data(Qt.ItemDataRole.UserRole)['id'])
+        self.course_empty.setVisible(not visible)
+        self.course_count.setText(f"{len(visible)} 门")
         self.resume.setVisible(self.mode == 'course' and any(
             self.courses.item(i).data(Qt.ItemDataRole.UserRole)['updated_at'] for i in range(self.courses.count())))
         self.resume.setEnabled(bool(visible) and not self.task.busy)
@@ -808,7 +824,8 @@ class LearningPage(ChapterReader, Page):
             action = '定位原页' if m['grade'] == '直接讲解' else '查看上下文'
             sections.append(f'<h3>{i}. {text_html(m["source"])}</h3>'
                             f'<p><b>{m["grade"]}</b> · {text_html(m["reason"])}　<a href="{uri}">{action}</a></p>'
-                            f'<p class="source">命中：{hits}</p><blockquote>{text_html(m["quote"])}</blockquote>')
+                            f'<p class="source">原文片段 · 字符 {m["start"] + 1}–{m["end"]}　命中：{hits}</p>'
+                            f'<blockquote>{text_html(m["quote"])}</blockquote>')
         self.materials_browser.setHtml(''.join(sections))
         feedback(self.feedback, f"找到 {len(self.originals)} 条资料 · {self.scope.currentText()}")
 

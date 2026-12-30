@@ -22,6 +22,8 @@ def arguments():
     parser.add_argument('--config', type=Path, default=DEFAULT_CONFIG, help='本机 JSON 配置文件')
     parser.add_argument('--backend', default='local', help='local（默认）或 mock（仅临时测试）或可信 module:function')
     parser.add_argument('--demo', action='store_true', help='临时演示账号，退出即清空数据库，仍使用真实引擎')
+    parser.add_argument('--presentation', action='store_true', help='在临时完整库中自动进入离线演示，关闭后重置')
+    parser.add_argument('--use-saved-deepseek', action='store_true', help='完整演示时启用本机已存 DeepSeek 凭据')
     parser.add_argument('--showcase', action='store_true', help='内部界面回归：仅临时模拟数据')
     parser.add_argument('--provider', choices=['offline', 'ollama', 'local-api'], help='本次启动使用的本机推理后端')
     parser.add_argument('--model', help='本机模型名')
@@ -34,6 +36,13 @@ def arguments():
     actions.add_argument('--check', action='store_true', help='在临时库校验资源和推理，不更改正式数据')
     actions.add_argument('--import-courses', type=Path, help='按编号子目录向已有课程追加本机授权资料')
     args = parser.parse_args()
+    if args.use_saved_deepseek and not args.presentation:
+        parser.error('--use-saved-deepseek 仅用于 --presentation。')
+    if args.presentation:
+        if args.backend != 'local' or args.showcase or args.save_config or args.reset_config or args.import_courses:
+            parser.error('完整演示仅支持本地运行，不能同时修改配置或导入课件。')
+        args.demo = True
+        args.provider = 'offline'
     if args.showcase:
         args.demo = True
         args.backend = 'mock'
@@ -68,6 +77,9 @@ def launch(args):
             raise ValueError('无法载入指定业务工厂，请检查 --backend。') from exc
     with TemporaryDirectory(prefix='coursemap_') as directory, ExitStack() as cleanup:
         path = Path(directory) / 'temporary.sqlite3' if args.demo or args.check or args.check_gui else args.db.expanduser().resolve()
+        if args.presentation:
+            from tools.restore_demo_database import restore
+            restore(path)
         log_handler = enable_logging(path.parent)
         # Release the log before TemporaryDirectory removes it on Windows.
         cleanup.callback(log_handler.close)
@@ -137,8 +149,17 @@ def launch(args):
             from xuntu.showcase import seed_showcase
             seed_showcase(service)
         window = MainWindow(service)
-        if args.showcase:
+        if args.showcase or args.presentation:
             service.login('student', 'Demo12345!')
+            if args.presentation:
+                service.update_profile('演示同学', service.user['font_size'])
+                if args.use_saved_deepseek:
+                    from xuntu.engine.agent import Remote
+                    try:
+                        service.configure_ai(Remote.saved_deepseek(), allow_imported=False)
+                    except (OSError, ValueError):
+                        print('未能读取本机 DeepSeek 凭据，继续离线演示。')
+                window.setWindowTitle('循图 CourseMap · 课堂演示 · 退出后重置')
             window.on_login()
         bounds = app.primaryScreen().availableGeometry()
         window.resize(min(settings.window_width, bounds.width()), min(settings.window_height, bounds.height()))
@@ -148,7 +169,7 @@ def launch(args):
             if not window.isVisible() or window.grab().isNull():
                 raise ValueError('窗口未成功显示。')
             if modules is None:
-                if not args.showcase:
+                if not (args.showcase or args.presentation):
                     service.login('student', 'Demo12345!')
                     window.on_login()
                 window.navigate('coach')

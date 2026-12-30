@@ -91,7 +91,8 @@ class SettingsPage(Page):
         import sys
         self.saved_api = button('启用已存 DeepSeek', self.use_saved, True)
         self.forget_api = button('删除已存密钥', self.forget_saved)
-        if sys.platform == 'win32':
+        can_store = sys.platform in ('win32', 'darwin')
+        if can_store:
             saved = QHBoxLayout()
             saved.addWidget(self.saved_api)
             saved.addWidget(self.forget_api)
@@ -117,9 +118,11 @@ class SettingsPage(Page):
                                ('模型 ID', self.api_model), ('API Key', self.api_key)]:
             form.addRow(caption, field)
         box.addLayout(form)
-        self.remember = QCheckBox('记住 DeepSeek 密钥，下次登录自动启用（当前 Windows 用户）')
+        self.remember = QCheckBox('存入当前 Mac 钥匙串，双击启动演示时自动启用 DeepSeek'
+                                  if sys.platform == 'darwin' else
+                                  '记住 DeepSeek 密钥，下次登录自动启用（当前 Windows 用户）')
         box.addWidget(self.remember)
-        self.remember.setVisible(sys.platform == 'win32')
+        self.remember.setVisible(can_store)
         controls = QHBoxLayout()
         self.api_save = button('仅保存接口', self.save_api, True)
         self.api_environment = button('从环境变量载入', self.load_api_environment)
@@ -193,7 +196,7 @@ class SettingsPage(Page):
             self.disable_api()
             feedback(self.api_feedback, '已删除本机保存的 DeepSeek 密钥。')
         except OSError:
-            feedback(self.api_feedback, '删除失败，请检查 Windows 凭据管理器。', 'error')
+            feedback(self.api_feedback, '删除失败，请检查系统凭据管理器或钥匙串。', 'error')
 
     def save_api(self):
         from dataclasses import replace
@@ -233,7 +236,7 @@ class SettingsPage(Page):
             feedback(self.api_feedback, str(exc), 'error')
             return
         except OSError:
-            feedback(self.api_feedback, '接口设置保存失败，请检查配置文件权限。', 'error')
+            feedback(self.api_feedback, '保存失败，请检查配置文件权限和系统凭据存储。', 'error')
             return
         self.api_key.clear()
         message = (self.service.ai_label + ' 已启用；可点击“测试连接”。' if key else

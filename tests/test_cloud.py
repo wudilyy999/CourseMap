@@ -108,3 +108,31 @@ def test_invalid_citation_and_network_error_keep_local_result(tmp_path):
         lecture = service.generate_lecture('sql', point['id'])
         assert '本次保留本地结果' in lecture
     service.logout()
+
+
+def test_semantic_matches_need_grounded_quotes_and_keep_local_priorities(tmp_path):
+    service = service_at(tmp_path)
+    service.configure_ai(Remote('https://example.test', 'test', 'dummy'))
+    phrase = '保留左表中没有对应记录的行'
+    jd = f'熟悉 Python。负责按订单号对齐两张表，{phrase}。无需掌握 Redis。'
+
+    def analyze(description, matches):
+        output = {'explanation': '解读', 'duties': [], 'matches': matches}
+        reply = {'choices': [{'message': {'content': json.dumps(output)}}]}
+        with patch.object(Remote, 'send', return_value=reply):
+            return service.analyze_job('开发实习生', description)
+
+    job = analyze(jd, [{'id': 'db.left_join', 'quote': phrase}, {'id': 'sql.join', 'quote': phrase},
+                       {'id': 'data.cleaning', 'quote': phrase}, {'id': 'cloud.redis', 'quote': phrase}])
+    points = {p['id']: p for p in job['knowledge_points']}
+    assert set(points) == {'sql.join', 'python.collections'}
+    assert points['python.collections']['requirement_level'] == 'required'
+    extra = points['sql.join']
+    assert extra['ai_suggested'] and extra['evidence_quote'] == phrase and extra['requirement_level'] == 'inferred'
+    for invalid in [{'id': 'ml.svm', 'quote': '编造的句子'}, {'id': 'fake.topic', 'quote': phrase},
+                    {'id': 'cloud.redis', 'quote': '掌握 Redis'}]:
+        job = analyze(jd, [invalid])
+        assert job['ai_status'] == 'fallback'
+        assert [p['id'] for p in job['knowledge_points']] == ['python.collections']
+    job = analyze(phrase, [{'id': 'sql.join', 'quote': phrase}])
+    assert job['ai_status'] == 'ok' and any(p['id'] == 'sql.join' for p in job['knowledge_points'])

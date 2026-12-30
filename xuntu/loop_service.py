@@ -90,17 +90,21 @@ class LearningLoopMixin:
         """岗位模式保留当前目标岗位及知识点的归属校验。"""
         stamp = self._stamp()
         job = self.require_job()
+        evidence = ()
         if scope == 'point':
-            self._linked_point(job, course_id, point_id)
+            point = self._linked_point(job, course_id, point_id)
+            # 生成讲义或检索知识点本身时复用推荐依据，具体提问仍按提问内容检索。
+            if query == point['title']:
+                evidence = point.get('course_evidence', ())
         return self._search_pages(query, scope, course_id, source_key, 'imported' if imported_only else source,
-                                  expand, stamp, job['id'], point_id)
+                                  expand, stamp, job['id'], point_id, evidence)
 
     def search_study(self, query, *, scope='course', course_id=None, source_key=None, source='all', expand=True):
         if scope not in ('all', 'course', 'chapter'):
             raise ValueError('请选择课程复习的检索范围。')
         return self._search_pages(query, scope, course_id, source_key, source, expand, self._stamp())
 
-    def _search_pages(self, query, scope, course_id, source_key, source, expand, stamp, job_id=None, point_id=None):
+    def _search_pages(self, query, scope, course_id, source_key, source, expand, stamp, job_id=None, point_id=None, evidence=()):
         from .course_study import _catalog
         from .engine.course_lexicon import expand_query
         from .engine.retrieval import select_chunks
@@ -113,6 +117,11 @@ class LearningLoopMixin:
             raise ValueError('请先选择课程和章节。')
         selected = None if scope == 'all' else course_id
         catalog, refs, versions = {}, {}, {}
+        linked = {}
+        for hit in evidence:
+            if hit['course_id'] == selected and hit['grade'] == '直接讲解' and hit.get('source_key'):
+                linked.setdefault((hit['source_key'], hit['digest']), []).append(hit)
+        recommended = {}
         with self.db.transaction() as conn:
             uid = self._guard(stamp, conn, Permission.LEARN, job_id)['id']
             for course, chapter, pages in _catalog(self, conn, uid, selected):
@@ -124,6 +133,10 @@ class LearningLoopMixin:
                 versions[cid] = course['content']
                 title = '数据库' if cid == 'database' and course['title'] == 'database' else course['title']
                 record = catalog.setdefault(cid, {'id': cid, 'title': title, 'sections': []})
+                for hit in linked.get((chapter['source_key'], chapter['digest']), ()):
+                    page = pages.get(hit['page_number'])
+                    if page and hit['quote'] and page['content'][hit['start']:hit['end']] == hit['quote']:
+                        recommended[hit['chunk_id']] = {**page, 'grade': hit['grade'], 'reason': hit['reason']}
                 for n, p in pages.items():
                     refs[p['id']] = chapter
                     if n is None:
@@ -136,10 +149,13 @@ class LearningLoopMixin:
             record['content'] = '\n\n'.join(record.pop('sections'))
         plan = expand_query(query, selected, enabled=expand)
         points = [point_id] if scope == 'point' else []
-        hits = self.gateway.search(query.strip(), points, list(catalog.values()), expansion=plan)
+        hits = [] if recommended else self.gateway.search(query.strip(), points, list(catalog.values()), expansion=plan)
         materials = []
         seen = set()
-        for page in hits:
+        ordered = [recommended[r['chunk_id']] for r in evidence if r['chunk_id'] in recommended]
+        for page in ordered + hits:
+            if len(materials) >= self.gateway.top_k:
+                break
             ref = refs.get(page['id'])
             if not ref or ref['course_id'] != page.get('course_id'):
                 continue
@@ -151,7 +167,8 @@ class LearningLoopMixin:
             page.update({k: ref[k] for k in ('source_key', 'source_kind', 'digest', 'kind')})
             chunks = select_chunks(page, query, expansion=plan)
             page['chunks'] = chunks
-            page['grade'], page['reason'] = grade(page['content'], point_id if points else '')
+            if 'grade' not in page:
+                page['grade'], page['reason'] = grade(page['content'], point_id if points else '')
             if chunks:
                 best = chunks[0]
                 page.setdefault('matched_terms', best['matched_terms'])

@@ -7,6 +7,7 @@ from ..engine.reading_assistant import limited, extract_terms
 from ..tasks import AsyncTask
 from ..widgets import label, button, display_time
 from ._reading import Reader, text_html
+from .course_consent import authorize_imports, needs_consent
 
 
 def inline(layout, *controls):
@@ -70,7 +71,7 @@ class ReadingPanel(QWidget):
         inline(layout, button('保存', self.save), button('收藏', self.bookmark), button('删除', self.delete))
         self.tabs.addTab(notes, '笔记')
         self.hint = label('', 'smallMuted')
-        self.configure = button('AI 设置', self.open_settings)
+        self.configure = button('AI 设置', self.configure_ai)
         self.configure.setObjectName('textButton')
         bar = QHBoxLayout()
         bar.addWidget(self.hint, 1)
@@ -99,6 +100,41 @@ class ReadingPanel(QWidget):
             self.original_page.clear()
             self.original_page.insert_page_image(self.original_page.textCursor(), self.host.content.image,
                                                  'reading-original')
+
+    def blocked(self):
+        return self.host.chapter['source_kind'] == 'imported' and needs_consent(self.service)
+
+    def update_consent(self):
+        blocked = self.blocked()
+        self.configure.setVisible(not self.service.ai or blocked)
+        self.configure.setText('授权课件' if blocked else 'AI 设置')
+        if not self.service.ai:
+            tip = '离线 · 翻译和讲解需启用 AI'
+        elif blocked:
+            tip = '导入课件未授权'
+        elif limited(self.raw):
+            tip = '可读文字有限，请核对图示。'
+        else:
+            tip = '可在「选择文字」中处理选段'
+        glossary = '  ·  '.join(f'{k} {v}' for k, v in extract_terms(self.raw, self.ref['course_id']).items())
+        if glossary and not blocked and self.service.ai and not limited(self.raw):
+            tip = glossary[:65]
+        self.hint.setText(f"第 {self.ref['page_number']} 页 · {tip}")
+        self.hint.setToolTip(glossary)
+
+    def configure_ai(self):
+        if not self.ref:
+            return False
+        if not self.service.ai:
+            self.open_settings()
+            return False
+        if self.blocked():
+            ref = self.ref
+            if not authorize_imports(self, self.service) or self.ref is not ref:
+                return False
+            self.update_consent()
+            self.status.setText('本次登录已授权导入课件，可在设置中撤销。')
+        return True
 
     def open_settings(self):
         if self.ref:
@@ -151,20 +187,8 @@ class ReadingPanel(QWidget):
         try:
             self.raw = reader.document[number-1].get_text('text')
             self.original.setPlainText(self.raw)
-            terms = extract_terms(self.raw, self.ref['course_id'])
-            glossary = '  ·  '.join(f'{k} {v}' for k, v in terms.items())
-            ai = self.service.ai
-            blocked = ai and ai.is_cloud and chapter['source_kind'] == 'imported' and not ai.allow_imported
-            self.configure.setVisible(not ai or bool(blocked))
-            if not ai or blocked:
-                tip = '导入课件未授权' if ai else '离线 · 翻译和讲解需启用 AI'
-                if glossary:
-                    tip += '  ·  ' + glossary[:48]
-            else:
-                tip = '可读文字有限，请核对图示。' if limited(self.raw) else glossary[:80] or '可在「选择文字」中处理选段'
-            self.hint.setText(f'第 {number} 页 · {tip}')
-            self.hint.setToolTip(glossary)
-            self.tabs.setCurrentIndex(2 if reader.width() >= 720 else self.image_index)
+            self.update_consent()
+            self.tabs.setCurrentIndex(self.image_index if reader.scroll.isHidden() else 2)
             self.show_original_page(self.tabs.currentIndex())
             self.reload()
         except (ValueError, RuntimeError) as exc:
@@ -251,13 +275,22 @@ class ReadingPanel(QWidget):
 
     def quiz(self):
         if self.ref:
-            self.host.go('exam', {**self.ref, 'single': True})
+            self.host.go('exam', {**self.ref, 'single': True, 'chapter_fallback': True})
 
     def request(self, kind):
         if self.task.busy:
             self.status.setText('上一请求尚未结束，请稍候。')
             return
         if not self.ref:
+            return
+        if kind == 'question' and not self.question.text().strip():
+            self.status.setText('请输入本页问题。')
+            self.question.setFocus()
+            return
+        if limited(self.raw):
+            self.status.setText('本页可读文字有限，请核对图示或翻页。仍可做本章练习。')
+            return
+        if not self.configure_ai():
             return
         ref, model, owner = self.ref, self.service.ai, self.owner
         selection = self.selection()

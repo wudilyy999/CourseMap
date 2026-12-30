@@ -289,46 +289,61 @@ class CloudAnalyzer:
         self.local, self.tutor = local, tutor
 
     def analyze_jd(self, **kwargs):
+        from ..integration import BusinessError
+        from .analysis import _BIAS, _duties, format_points, suggested_points
+        from .topic_registry import REGISTRY
+
         started = monotonic()
-        result = self.local.analyze_jd(**kwargs)
+        description = kwargs['description']
+        missing = None
+        try:
+            result = self.local.analyze_jd(**kwargs)
+        except BusinessError as exc:
+            if exc.code != 'NO_KNOWLEDGE_POINTS' or _BIAS.search(description):
+                raise
+            # 纯语义描述可能不含词表中的术语，模型仍须从同一目录选点并提供原句。
+            missing = exc
+            result = dict(knowledge_points=[], skills=[], duties=_duties(description), bias_notice='')
+
         def validate(response):
-            from .analysis import _BIAS
             explanation = _text(response.get('explanation'))
             duties = response.get('duties')
-            if set(response) != {'explanation', 'duties'} or not isinstance(duties, list) or len(duties) > 8:
-                raise ValueError('岗位结构错误。')
-            if _BIAS.search(explanation):
-                raise ValueError('非技术筛选条件不能成为 AI 学习建议。')
+            if (set(response) - {'explanation', 'duties', 'matches'} or not isinstance(duties, list)
+                    or len(duties) > 8 or _BIAS.search(explanation)):
+                raise ValueError('岗位解读格式或内容错误。')
             for duty in duties:
                 if not isinstance(duty, dict) or set(duty) != {'text', 'quote'}:
                     raise ValueError('职责结构错误。')
-                if _BIAS.search(_text(duty['text'], 1000)) or _text(duty['quote'], 1000) not in kwargs['description']:
+                quote = _text(duty['quote'], 1000)
+                if _BIAS.search(_text(duty['text'], 1000)) or _BIAS.search(quote) or quote not in description:
                     raise ValueError('职责存在偏见或引文错误。')
+            suggested_points(response.get('matches', []), description, result['knowledge_points'])
+
         try:
             budget = kwargs['timeout'] - (monotonic() - started)
             if budget <= 0:
                 raise TimeoutError
             response = self.tutor.request('job_analysis',
-                '解释岗位实际工作、学习顺序与技能关系。已匹配知识点来自本地课程目录，不能虚构目录已有的课程。'
-                '返回 {"explanation":"中文岗位解读","duties":[{"text":"职责解释","quote":"JD 中的连续原句"}]}。'
-                '职责最多 8 项，没有明确职责时 duties 为空列表，不将加分项说成必需项。',
-                {'title': kwargs['title'], 'description': kwargs['description'],
-                 'knowledge_points': result['knowledge_points']}, budget, validator=validate)
-            explanation = _text(response.get('explanation'))
-            duties = response.get('duties')
-            if not isinstance(duties, list) or len(duties) > 8:
-                raise ValueError('岗位职责格式不正确。')
-            descriptions = []
-            for duty in duties:
-                if not isinstance(duty, dict):
-                    raise ValueError('岗位职责格式不正确。')
-                quote = _text(duty.get('quote'), 1000)
-                if quote not in kwargs['description']:
-                    raise ValueError('岗位引文不存在。')
-                descriptions.append(_text(duty.get('text'), 1000) + '（原文：' + quote + '）')
-            return {**result, 'ai_explanation': explanation, 'ai_model': self.tutor.remote.model,
+                '解释岗位实际工作、学习顺序与技能关系。只根据 description 的具体技术职责补充本地漏掉的知识点。'
+                'matches 只用 catalog 中的 ID，不重复 knowledge_points，不按职位名称或常见技术栈猜测，'
+                '每项职责只选最直接的一项，不推测相邻技能，排除否定或非技术条件。每个 quote 必须是描述中逐字连续的短原句，不能跨分句。'
+                '没有可靠补充时 matches 返回 []，最多 6 项。职责最多 8 项，未明确时 duties 为空列表。'
+                '不得将加分项说成必需项。返回 {"explanation":"中文岗位解读",'
+                '"duties":[{"text":"职责解释","quote":"原句"}],"matches":[{"id":"目录ID","quote":"原句"}]}。',
+                {'title': kwargs['title'], 'description': description,
+                 'knowledge_points': result['knowledge_points'],
+                 'catalog': {key: t.title for key, t in REGISTRY.items()}}, budget, validator=validate)
+            points = result['knowledge_points'] + suggested_points(
+                response.get('matches', []), description, result['knowledge_points'])
+            if not points:
+                raise ValueError('未识别到可核对的知识点。')
+            descriptions = [f"{d['text'].strip()}（原文：{d['quote'].strip()}）" for d in response['duties']]
+            return {**result, 'knowledge_points': points, 'summary': format_points(points),
+                    'ai_explanation': response['explanation'].strip(), 'ai_model': self.tutor.remote.model,
                     'duties': descriptions or result.get('duties', []), 'ai_status': 'ok', 'raw_outputs': self.tutor.outputs()}
         except ERRORS:
+            if missing is not None:
+                raise missing from None
             logging.getLogger('xuntu').warning('cloud.job_analysis code=FALLBACK')
             return {**result, 'ai_status': 'fallback', 'raw_outputs': self.tutor.outputs()}
 

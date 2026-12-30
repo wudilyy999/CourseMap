@@ -65,7 +65,7 @@ class ExamMixin:
                 result.append({**entry, 'counts': counts})
         return result
 
-    def prepare_exam(self, course_id, settings, active=lambda: True):
+    def prepare_exam(self, course_id, settings, active=lambda: True, *, chapter_fallback=False):
         cfg = json.loads(encode(settings))
         exam.validate_settings(cfg)
         if course_id not in ('database', 'sql') and cfg['counts']['sql']:
@@ -78,6 +78,16 @@ class ExamMixin:
         pages = pages_for(self, course_id, cfg['keys'], cfg.get('page'))
         pages = {key: p for key, p in pages.items() if len(''.join(p['content'].split())) >= 45}
         items, message = exam.build(cfg, pages, tutor, self.settings.timeout, current)
+        # 仅随堂题允许扩大到同一章节，额外页面只查本地题库，不发送到模型。
+        if not items and chapter_fallback and cfg.get('page') and current():
+            chapter = pages_for(self, course_id, cfg['keys'])
+            chapter = {k: p for k, p in chapter.items() if len(''.join(p['content'].split())) >= 45}
+            fallback = {**cfg, 'ai': False}
+            number = fallback.pop('page')
+            items, _ = exam.build(fallback, chapter, None, self.settings.timeout, current)
+            if items:
+                cfg = fallback
+                message = f'第 {number} 页没有可用题，已改为本章预置题。' + message
         total = sum(i['points'] for i in items)
         pid = uuid4().hex
         with self.db.transaction(write=True) as conn:

@@ -301,4 +301,7 @@ class DashboardPage(Page):
         available = {c['id'] for c in self.service.list_courses()}
         records = [r for r in self.service.own_learning() if r['job_id'] == job['id'] and r['course_id'] in available]
         latest = max(records, key=lambda r: r['time'], default=None)
-        self.go('learning', {'job_id': job['id'], 'course_id': latest['course_id']} if latest else None)
+        target = {'job_id': job['id'], 'mode': 'job'}
+        if latest:
+            target.update(course_id=latest['course_id'], **self.service.job_position(job, latest['course_id']))
+        self.go('learning', target)

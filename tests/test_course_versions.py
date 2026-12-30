@@ -88,8 +88,10 @@ def test_existing_service_and_cli_import_share_history(service, tmp_path):
     folder = tmp_path / '本地资料' / 'ml'
     folder.mkdir(parents=True)
     shutil.copyfile(ROOT / 'resources/courses/ml/ml.pdf', folder / '讲义.pdf')
+    with pytest.raises(ValueError, match='授权'):
+        s.import_courses(folder.parent)
     for _ in range(2):
-        assert s.import_courses(folder.parent) == ['ml']
+        assert s.import_courses(folder.parent, authorization='随包测试课件，允许临时库共享') == ['ml']
     imported = _current(s)
     assert '讲义.pdf' in imported['content'] and str(folder) not in imported['content']
     for _ in range(2):
@@ -186,6 +188,10 @@ def test_legacy_restore_fallback_and_active_job_ownership(service, tmp_path):
     s = _open(s.db.path)
     assert s.job['id'] == first and m.course_history(s, 'ml') == history
     with s.db.transaction(write=True) as conn:
+        # 已有核验记录的岗位受保护。清除测试记录后再验证 active_jobs 的级联删除。
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute('DELETE FROM jobs WHERE id=?', (first,))
+        conn.execute('DELETE FROM review_records WHERE job_id=?', (first,))
         conn.execute('DELETE FROM jobs WHERE id=?', (first,))
         assert not conn.execute('SELECT * FROM active_jobs').fetchall()
 

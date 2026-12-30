@@ -65,19 +65,23 @@ class ChapterReader:
             feedback(self.feedback, str(exc), 'error')
 
     def schedule_save(self, *_):
-        if self.mode == 'course' and self.chapter:
-            self.pending_position = (self.reader_owner, self.chapter, self.content.page.value())
+        if self.chapter:
+            self.pending_position = (self.reader_owner, self.chapter, self.content.page.value(),
+                                     self.context[1], self.point_selector.currentData())
             self.save_timer.start(650)
 
     def flush_position(self):
         self.save_timer.stop()
         if not self.pending_position:
             return
-        owner, chapter, page = self.pending_position
+        owner, chapter, page, job_id, point_id = self.pending_position
         self.pending_position = None
         if owner is not self.service.session:
             return
         try:
+            if job_id:
+                self.service.save_job_position(job_id, point_id, chapter, page)
+                return
             result = self.service.save_position(chapter['source_key'], page, digest=chapter['digest'],
                                                 course_id=chapter['course_id'])
             chapter.update(last_page=page, updated_at=result.get('updated_at', ''))

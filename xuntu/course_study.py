@@ -160,6 +160,34 @@ class CourseStudyMixin:
         return {**entry, 'page': number, 'page_number': number if entry['file_name'] else None,
                 'page_count': total, 'data': data, 'pages': {n or 1: p['content'] for n, p in group.items()} or {1: ''}}
 
+    def save_job_position(self, job_id, point_id, chapter, page):
+        # 使用打开章节时校验的总页数。来源更新后旧位置会在恢复时失效。
+        if type(page) is not int or not 1 <= page <= self._page_counts.get(chapter['digest'], 0):
+            raise ValueError('请重新打开章节。')
+        with self.db.transaction(write=True) as conn:
+            uid = self.require_permission(conn, Permission.LEARN)['id']
+            conn.execute('''INSERT OR REPLACE INTO job_positions
+                (learning_id, source_key, digest, point_id, last_page)
+                SELECT id, ?, ?, ?, ? FROM learning_records
+                WHERE user_id=? AND job_id=? AND course_id=?''',
+                (chapter['source_key'], chapter['digest'], point_id, page, uid, job_id, chapter['course_id']))
+
+    def job_position(self, job, course_id):
+        with self.db.transaction() as conn:
+            uid = self.require_permission(conn, Permission.LEARN)['id']
+            row = conn.execute('''SELECT p.* FROM job_positions p JOIN learning_records l ON l.id=p.learning_id
+                WHERE l.user_id=? AND l.job_id=? AND l.course_id=?''', (uid, job['id'], course_id)).fetchone()
+            if not row:
+                return {}
+            try:
+                entry, _ = _resolve(self, conn, uid, row['source_key'], row['digest'], course_id)
+            except ValueError:
+                return {}
+            point = next((p['id'] for p in job['knowledge_points'] if p['id'] == row['point_id']
+                          and course_id in p['course_ids']), None)
+            return dict(source_key=entry['source_key'], digest=entry['digest'], source_kind=entry['source_kind'],
+                        page_number=row['last_page'], point_id=point)
+
     def save_position(self, source_key, page, *, digest=None, course_id=None):
         if type(page) is not int or page < 1:
             raise ValueError('页码无效。')

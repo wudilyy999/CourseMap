@@ -109,7 +109,10 @@ def relink(job, catalog, documents, *, include_published=False):
         key = point['id']
         if key not in REGISTRY:
             continue
-        evidence = deepcopy(index.get(key, []) + fallback.get(key, []))
+        primary = index.get(key, [])
+        # 优先使用导入原页。只有缺少直接讲解时才补充其他已发布资料。
+        extra = [] if any(p['grade'] == '直接讲解' for p in primary) else fallback.get(key, [])
+        evidence = deepcopy(primary + extra)
         evidence.sort(key=lambda item: item['grade'] != '直接讲解')
         for item in evidence:
             cid, name = item['course_id'], item['file_name']

@@ -40,6 +40,10 @@ class PdfReader(QWidget):
         self.scroll_margin = 8
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self.fit_page)
+        self._fit_key = None
         self.scroll.viewport().installEventFilter(self)
         self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
         self.scroll.setObjectName('paper')
@@ -55,6 +59,8 @@ class PdfReader(QWidget):
         self.clear()
 
     def clear(self):
+        self._fit_timer.stop()
+        self._fit_key = None
         if self.assistant:
             self.assistant.clear()
         if self.document is not None:
@@ -129,22 +135,32 @@ class PdfReader(QWidget):
         self.next.setEnabled(self.page.value() < self.document.page_count)
 
     def fit_page(self):
-        if self.image is not None:
-            width = min(1020, max(100, self.scroll.viewport().width() - self.scroll_margin))
-            height = max(80, self.scroll.viewport().height() - self.scroll_margin)
-            full = self.fit.isChecked()
-            self.fit.setText('适合宽度' if full else '查看整页')
-            self.fit.setAccessibleName(self.fit.text())
-            pixmap = QPixmap.fromImage(self.image)
-            smooth = Qt.TransformationMode.SmoothTransformation
-            self.canvas.setAlignment(Qt.AlignmentFlag.AlignCenter if full else
-                                     Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-            self.canvas.setPixmap(pixmap.scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio, smooth)
-                                  if full else pixmap.scaledToWidth(width, smooth))
+        if self.image is None:
+            return
+        # 使用不受按需滚动条影响的尺寸，否则临界高度会反复触发缩放和滚动条显隐。
+        area = self.scroll.maximumViewportSize()
+        available = area.width() - self.scroll_margin
+        width = min(1020, max(1, available))
+        full = self.fit.isChecked()
+        if full:
+            height = max(1, area.height() - self.scroll_margin)
+            width = self.image.size().scaled(width, height, Qt.AspectRatioMode.KeepAspectRatio).width()
+        elif self.image.height() * width > self.image.width() * area.height():
+            width = min(1020, max(1, available - self.scroll.verticalScrollBar().sizeHint().width()))
+        key = (self.image.cacheKey(), full, width)
+        if self._fit_key == key:
+            return
+        self._fit_key = key
+        self.fit.setText('适合宽度' if full else '查看整页')
+        self.fit.setAccessibleName(self.fit.text())
+        self.canvas.setAlignment(Qt.AlignmentFlag.AlignCenter if full else
+                                 Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+        pixmap = QPixmap.fromImage(self.image)
+        self.canvas.setPixmap(pixmap.scaledToWidth(max(1, width), Qt.TransformationMode.SmoothTransformation))
 
     def eventFilter(self, watched, event):
         if event.type() == event.Type.Resize and watched is self.scroll.viewport():
-            QTimer.singleShot(0, self.fit_page)
+            self._fit_timer.start(0)
         return super().eventFilter(watched, event)
 
     def resizeEvent(self, event):

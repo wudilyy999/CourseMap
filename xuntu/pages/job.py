@@ -359,6 +359,8 @@ class JobPage(Page):
         for i, point in enumerate(points, 1):
             level = levels.get(point.get("requirement_level"), "")
             parts.append(f'<h3>{i}. {text_html(point["title"])}　<span class="source">{level}</span></h3>')
+            if point.get('ai_suggested'):
+                parts.append('<p class="source">AI 补充建议 · 请对照原句复核</p>')
             if point.get('review_reason'):
                 initial = LEVELS.get(point.get('initial_level'), '未分级')
                 parts.append(f"<p>个人复核（原判：{initial}）：{text_html(point['review_reason'])}</p>")

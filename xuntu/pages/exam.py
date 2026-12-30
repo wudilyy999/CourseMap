@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QWidget, QPushButton, QHBoxLayout, QComboBox, QSp
                                QInputDialog, QStackedWidget)
 
 from ._reading import Reader, text_html
+from .course_consent import authorize_imports, needs_consent
 from ..engine.exam import POINTS, PRESETS, TYPES
 from ..tasks import AsyncTask
 from ..widgets import Page, button, card, label
@@ -81,7 +82,11 @@ class ExamPage(Page):
         self.build = button('核对题量', self.prepare, True)
         self.task.settled.connect(lambda: self.build.setEnabled(True))
         self.task.settled.connect(lambda: self.advice.setEnabled(True))
-        row(layout, button('试卷记录', lambda: self.go('history', {'tab': 'exam'})), self.build)
+        self.consent = button('授权课件补题', self.authorize)
+        self.consent.hide()
+        row(layout, self.consent, button('试卷记录', lambda: self.go('history', {'tab': 'exam'})), self.build)
+        self.chapters.itemChanged.connect(self.update_consent)
+        self.ai.toggled.connect(self.update_consent)
 
         panel, layout = card()
         self.stack.addWidget(panel)
@@ -95,7 +100,7 @@ class ExamPage(Page):
         layout.addWidget(self.question, 1)
         self.choice = QComboBox()
         self.answer = QPlainTextEdit()
-        self.answer.setPlaceholderText('输入答案，自动保存。自由 SQL 仅按量表反馈。')
+        self.answer.setPlaceholderText('输入答案，最多 10000 字，自动保存。自由 SQL 仅按量表反馈。')
         self.answer.setMaximumHeight(135)
         self.answer.textChanged.connect(self.edit)
         self.choice.currentIndexChanged.connect(self.edit)
@@ -125,6 +130,28 @@ class ExamPage(Page):
         self.body.addWidget(self.status)
         self.body.setAlignment(Qt.AlignmentFlag.AlignTop)
         self.target = {}
+
+    def selected_keys(self):
+        return [self.chapters.item(i).data(Qt.ItemDataRole.UserRole) for i in range(self.chapters.count())
+                if self.chapters.item(i).checkState() == Qt.CheckState.Checked]
+
+    def update_consent(self):
+        keys = self.selected_keys()
+        self.scope.clear()
+        if self.target.get('page_number') and keys == [self.target.get('source_key')]:
+            if self.target.get('chapter_fallback'):
+                self.scope.setText(f"优先第 {self.target['page_number']} 页 · 无题时改用本章预置题，确认后开始")
+            else:
+                self.scope.setText(f"仅第 {self.target['page_number']} 页 · 勾选其他章节可扩大范围")
+        imported = any(k.startswith('imported:') for k in keys)
+        blocked = imported and self.ai.isChecked() and needs_consent(self.service)
+        self.consent.setVisible(blocked)
+        self.ai.setText('AI 补题（导入课件未授权）' if blocked else '允许 AI 补题')
+
+    def authorize(self):
+        if not self.task.busy and authorize_imports(self, self.service):
+            self.update_consent()
+            self.status.setText('本次登录已授权。核对题量时优先使用预置题。')
 
     def configure(self, title):
         use_sql = self.course.currentData() == 'database'
@@ -159,8 +186,7 @@ class ExamPage(Page):
             if e['source_key'] == chosen:
                 self.chapters.scrollToItem(item)
         self.scope.clear()
-        if self.target.get('page_number') and self.course.currentData() == self.target.get('course_id'):
-            self.scope.setText(f"仅第 {self.target['page_number']} 页 · 勾选其他章节可扩大范围")
+        self.update_consent()
 
     def setup_state(self):
         return dict(target=self.target, cid=self.course.currentData(), preset=self.preset.currentIndex(),
@@ -209,6 +235,7 @@ class ExamPage(Page):
         self.preset.setCurrentIndex(0)
         self.configure(self.preset.currentText())
         self.level.setCurrentIndex(0)
+        self.ai.setEnabled(self.service.ai is not None)
         self.ai.setChecked(self.service.ai is not None)
         if setup:
             self.course.setCurrentIndex(max(0, self.course.findData(setup['cid'])))
@@ -221,12 +248,11 @@ class ExamPage(Page):
             self.language.setCurrentIndex(setup['language'])
             self.ai.setChecked(setup['ai'] and self.service.ai is not None)
         elif self.target.get('single'):
-            self.counts['choice'].setValue(1)
+            self.preset.setCurrentText('随堂 1 题')
 
     def prepare(self):
         cid = self.course.currentData()
-        keys = [i.data(Qt.ItemDataRole.UserRole) for i in
-                (self.chapters.item(j) for j in range(self.chapters.count())) if i.checkState() == Qt.CheckState.Checked]
+        keys = self.selected_keys()
         cfg = dict(keys=keys, minutes=self.minutes.value(), difficulty=self.level.currentIndex(),
                    counts={k: s.value() for k, s in self.counts.items()}, language=self.language.currentText(),
                    ai=self.ai.isChecked(), exclude=self.target.get('exclude', []))
@@ -235,7 +261,9 @@ class ExamPage(Page):
         self.build.setEnabled(False)
         self.status.setText('正在核对课件和题目…')
         version = self.task.version + 1
-        self.task.start(lambda: self.service.prepare_exam(cid, cfg, lambda: self.task.version == version),
+        fallback = bool(self.target.get('chapter_fallback') and cfg.get('page'))
+        self.task.start(lambda: self.service.prepare_exam(cid, cfg, lambda: self.task.version == version,
+                                                          chapter_fallback=fallback),
                         self.confirm, lambda _, msg: self.status.setText(msg), lambda: None)
 
     def confirm(self, plan):
@@ -295,6 +323,10 @@ class ExamPage(Page):
     def jump(self, index):
         if index >= 0 and self.view:
             self.save()
+            if self.dirty:
+                with QSignalBlocker(self.number):
+                    self.number.setCurrentIndex(self.index)
+                return
             self.render(index)
 
     def render(self, index):
@@ -356,6 +388,15 @@ class ExamPage(Page):
         if self.view and self.live:
             item = self.view['items'][self.index]
             answer = self.choice.currentData() if item['options'] else self.answer.toPlainText()
+            if not item['options'] and len(answer) > 10000:
+                # 拒绝本次超长粘贴，保留上一次有效编辑及其待保存状态。
+                previous = self.view['answers'].get(item['item_id'], {}).get('answer', '')
+                with QSignalBlocker(self.answer):
+                    self.answer.setPlainText(previous)
+                    self.answer.moveCursor(self.answer.textCursor().MoveOperation.End)
+                self.status.setText('答案最多 10000 字，已保留修改前的内容。请缩短后再输入。')
+                return
+            self.status.clear()
             self.view['answers'][item['item_id']] = dict(answer=answer, marked=self.marked.isChecked())
             self.number.setItemText(self.index, self.caption(self.index))
             self.dirty = True
@@ -366,13 +407,18 @@ class ExamPage(Page):
             self.timer.stop()
             item = self.view['items'][self.index]
             try:
-                self.service.save_exam_answer(self.view['id'], item['item_id'], **self.view['answers'][item['item_id']])
+                saved = self.service.save_exam_answer(self.view['id'], item['item_id'], **self.view['answers'][item['item_id']])
                 self.dirty = False
+                if not saved:
+                    self.show_view(self.service.exam_attempt(self.view['id']), self.index)
+                    self.status.setText('试卷已截止，按截止前保存的答案评分。')
             except ValueError as exc:
                 self.status.setText(str(exc))
 
     def submit(self):
         self.save()
+        if self.dirty or not self.live:
+            return
         missing = len(self.view['items']) - sum(bool(a['answer'].strip()) for a in self.view['answers'].values())
         if QMessageBox.question(self, '确认交卷', f'还有 {missing} 题未答。确定交卷？') == QMessageBox.StandardButton.Yes:
             if self.view and self.live:

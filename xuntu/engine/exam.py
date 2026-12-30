@@ -13,7 +13,7 @@ from .cloud import ERRORS
 
 POINTS = {'choice': 4, 'short': 10, 'sql': 15}
 TYPES = {'choice': '单选', 'short': '简答', 'sql': 'SQL'}
-PRESETS = {'随堂 3 题': (3, 0, 0, 5), '60 分钟模拟卷': (10, 3, 2, 60)}
+PRESETS = {'随堂 3 题': (3, 0, 0, 5), '60 分钟模拟卷': (10, 3, 2, 60), '随堂 1 题': (1, 0, 0, 5)}
 FIXTURE = 'Users(id): 1, 2, 3  ·  Records(id, uid): (10,1), (11,1), (12,3)'
 LEFT = ('SELECT u.id, COUNT(r.id) FROM Users u LEFT JOIN Records r ON u.id = r.uid '
         'GROUP BY u.id ORDER BY u.id')
@@ -188,8 +188,10 @@ def build(cfg, pages, tutor, timeout, active):
     if tutor and cfg.get('ai') and sum(counts.values()):
         # 每批只发至多三个短片段。离线及被拒授权时不会进入传输层。
         available = [p for p in pages.values() if not p['imported'] or tutor.allow_imported or not tutor.is_cloud]
-        if not available:
-            message = '没有可发送的资料，请检查导入材料授权。'
+        if not pages:
+            message = '可用文字不足，未请求 AI 补题。'
+        elif not available:
+            message = '导入课件未授权，仅使用本地题库。'
         try:
             for kind in POINTS:
                 for offset in range(0, min(12, len(available)), 3):
@@ -210,6 +212,8 @@ def grade(item, answer):
     key, mode = item['answer_key'], item['mode']
     if not item['source_refs']:
         return {'score': None, 'reason': '缺少依据'}
+    if not answer.strip():
+        return {'score': 0, 'reason': '未作答'}
     if item['options']:
         correct = answer == key
     elif mode == 'fill':
@@ -221,7 +225,7 @@ def grade(item, answer):
     else:
         return {'score': None, 'reason': '请逐项对照答句与量表，人工确认得分和缺失项。'}
     return {'score': item['points'] if correct else 0,
-            'reason': '正确' if correct else '未作答' if not answer else '与标准答案不符'}
+            'reason': '正确' if correct else '与标准答案不符'}
 
 
 def totals(items, grades):

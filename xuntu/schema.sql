@@ -49,6 +49,15 @@ CREATE TABLE IF NOT EXISTS learning_records (
 CREATE INDEX IF NOT EXISTS idx_learning_user_time
     ON learning_records(user_id, last_accessed_at DESC);
 
+-- 岗位阅读按学习记录隔离，不改变自主学习的进度。
+CREATE TABLE IF NOT EXISTS job_positions (
+    learning_id TEXT PRIMARY KEY NOT NULL REFERENCES learning_records(id) ON DELETE CASCADE,
+    source_key TEXT NOT NULL,
+    digest TEXT NOT NULL,
+    point_id TEXT,
+    last_page INTEGER NOT NULL CHECK(last_page >= 1)
+);
+
 CREATE TABLE IF NOT EXISTS interviews (
     id TEXT PRIMARY KEY NOT NULL,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,

@@ -27,6 +27,7 @@ class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoop
         catalog = None
         self._originals = {}
         self._page_counts = {}
+        self._link_cache = None
         if modules is None:
             from .engine import build_engine
             base = ROOT if Path(config_path) == DEFAULT_CONFIG else Path(config_path).resolve().parent
@@ -157,7 +158,7 @@ class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoop
             job.update(artifact or {'summary': '旧版岗位，请重新分析以获取知识点。', 'knowledge_points': [], 'mode': 'legacy'})
         return self._course_links(conn, job) if job else None
 
-    def _course_links(self, conn, job, *, include_published=False):
+    def _course_links(self, conn, job, *, include_published=True):
         from .engine.course_links import relink
         if not job.get('knowledge_points') or self.mode == 'mock':
             return job
@@ -165,7 +166,24 @@ class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoop
             'SELECT d.id,d.digest,d.course_id,d.file_name FROM document_sources d '
             'JOIN courses c ON c.id=d.course_id WHERE c.published=1')]
         catalog = [dict(r) for r in conn.execute('SELECT id,title,content FROM courses WHERE published=1')]
-        linked = relink(job, catalog, documents, include_published=include_published)
+        # 只缓存公共课程索引，不缓存账号、岗位或个人复核。正文、发布状态或原件变化会失效。
+        snapshot = (catalog, documents, include_published)
+        cache = self._link_cache
+        if cache is None or cache[0] != snapshot:
+            topics = {'knowledge_points': [{'id': key} for key in REGISTRY]}
+            linked = relink(topics, catalog, documents, include_published=include_published)
+            self._attach_sources(linked, catalog, documents, include_published)
+            cache = (snapshot, {p['id']: p for p in linked['knowledge_points']}, linked['course_link_version'])
+            self._link_cache = cache
+        result = deepcopy(job)
+        for point in result['knowledge_points']:
+            if point['id'] in cache[1]:
+                point.update(deepcopy(cache[1][point['id']]))
+        result['course_ids'] = list(dict.fromkeys(cid for p in result['knowledge_points'] for cid in p['course_ids']))
+        result['course_link_version'] = cache[2]
+        return result
+
+    def _attach_sources(self, linked, catalog, documents, include_published):
         if not documents or include_published:
             from .course_study import _sources
             docs = {(d['course_id'], d['file_name']): d for d in documents}
@@ -175,16 +193,16 @@ class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoop
                     ref = refs.get((hit['course_id'], hit['file_name']))
                     if ref:
                         hit.update({k: ref[k] for k in ('source_key', 'source_kind', 'digest')})
-        return linked
 
     def learning_catalog(self):
-        from .engine.course_links import imported_catalog
+        # 同一课程可同时有导入讲义和内置样例。保留来源标记，供外发授权检查。
         catalog = self.list_courses()
         with self.db.transaction() as conn:
             self.require_permission(conn, Permission.LEARN)
-            documents = [dict(r) for r in conn.execute('SELECT course_id,file_name FROM document_sources '
-                                                      'JOIN courses ON courses.id=course_id WHERE published=1')]
-        return imported_catalog(catalog, documents) if documents else catalog
+            names = {}
+            for cid, name in conn.execute('SELECT course_id,file_name FROM document_sources'):
+                names.setdefault(cid, []).append(name)
+        return [dict(c, imported_names=names.get(c['id'], [])) for c in catalog]
 
     def linked_courses(self, point_id):
         with self.db.transaction() as conn:
@@ -357,8 +375,18 @@ class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoop
         point = next((p for p in job['knowledge_points'] if p['id'] == point_id), None)
         if point is None:
             raise ValueError('知识点不属于当前岗位，请重新选择。')
-        materials = self.gateway.search(point['title'], [point_id], [c for c in self.learning_catalog()
-                                                           if c['id'] in point['course_ids']])
+        if self.mode == 'mock':
+            materials = self.gateway.search(point['title'], [point_id], [c for c in self.learning_catalog()
+                                                               if c['id'] in point['course_ids']])
+        else:
+            materials = []
+            for cid in point['course_ids']:
+                hits = self._search_pages(point['title'], 'point', cid, None, 'all', True,
+                                          stamp, job['id'], point_id, point.get('course_evidence', ()))
+                materials.extend(hits['materials'])
+                if len(materials) >= self.gateway.top_k:
+                    break
+            materials = materials[:self.gateway.top_k]
         with self.db.transaction() as conn:
             self._guard(stamp, conn, Permission.LEARN, job['id'])
         return {'job_id': job['id'], 'point': point, 'materials': materials}
@@ -516,8 +544,13 @@ class ApplicationService(ExamMixin, ReadingMixin, CourseStudyMixin, LearningLoop
         else:
             from .engine.learning import _MORE, _terms
             query = question
-            if history and (_MORE.search(question) or not _terms(question, question=True)):
-                query = history[-1]['question'] + ' ' + question
+            if history:
+                terms = _terms(question, question=True)
+                if terms == {'example'}:
+                    # “能举个例子吗”本身没有主题，先找回上一问的页，再由答疑模块核对引用。
+                    query = history[-1]['question']
+                elif _MORE.search(question) or not terms:
+                    query = history[-1]['question'] + ' ' + question
             pages = self.search_knowledge(query, scope=scope, course_id=course_id, point_id=point_id,
                                           expand=expand, source_key=source_key, source=source)['materials']
         result = self.gateway.answer_result(job, point, pages, question, [] if private_history else history[-4:])

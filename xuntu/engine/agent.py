@@ -25,12 +25,12 @@ class Remote:
 
     @classmethod
     def saved_deepseek(cls):
-        """从当前 Windows 用户凭据中启用；配置文件无法重定向已保存的密钥。"""
+        """从当前系统用户凭据中启用；配置文件无法重定向已保存的密钥。"""
         from ..deepseek_credentials import BASE, load_key
         key = load_key()
         if not key:
-            raise ValueError('未找到当前 Windows 账号的 CourseMap 凭据。')
-        return cls(BASE, 'deepseek-flash', key)
+            raise ValueError('未找到当前系统账号的 CourseMap 凭据。')
+        return cls(BASE, PRESETS['DeepSeek'][1], key)
 
     @classmethod
     def environment(cls):

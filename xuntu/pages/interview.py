@@ -194,8 +194,8 @@ class InterviewPage(Page):
             return
         job = self.service.job or {}
         target = payload if isinstance(payload, dict) else {}
-        if 'point_id' in target or target.get('new'):
-            self.target_point = target.get('point_id')
+        # 仅本次明确指定知识点时定向出题，侧栏和岗位入口使用当前岗位的全部可练知识点。
+        self.target_point = target.get('point_id')
         from ..engine.topic_registry import can_interview
         points = [p for p in job.get('knowledge_points', []) if can_interview(p)
                   and (not self.target_point or self.target_point == p['id'])]
